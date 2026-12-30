@@ -3,12 +3,14 @@
 [Back to the README](../README.md)
 
 - [Moving around](#moving-around)
+- [Set up from Home Assistant](#set-up-from-home-assistant)
 - [Screens: which pages, in what order](#screens-which-pages-in-what-order)
 - [Home Assistant widgets](#home-assistant-widgets)
 - [Controls](#controls)
 - [Weather](#weather)
 - [Cameras](#cameras)
 - [Energy](#energy)
+- [Calendar](#calendar)
 - [Music](#music)
 - [Media](#media)
 - [Wallpapers and online photos](#wallpapers-and-online-photos)
@@ -40,13 +42,25 @@ after a tap, so after the page opens, the first tap switches to full screen.
 On a computer, the arrow keys, Enter and Esc do the same; see
 [Try it on a computer](development.md#try-it-on-a-computer).
 
+## Set up from Home Assistant
+
+Without touching the fridge: in Home Assistant, Settings > Devices & services > Haven >
+**Configure**.
+
+- **Screens:** the pages after Home. Unticked pages are hidden.
+- **Widgets:** the sensors, lights, switches, scenes and cameras to show, in the order chosen.
+- **Calendars:** the ones for the Calendar page. Empty: every calendar.
+
+Every screen running Haven picks up a change within a minute. What's set here can't be changed on
+the screen (Settings says *set in Home Assistant*); a choice left empty stays the screen's own.
+
 ## Screens: which pages, in what order
 
 Settings > **Screens**. Tap a page to show or hide it.
 
 - The first page shown is where Haven opens and where Back takes you.
 - **Music** and **Media** start hidden: tick them here. **Energy** appears once Home Assistant has an
-  Energy dashboard.
+  Energy dashboard, **Calendar** once it has a calendar.
 - At least one page stays on.
 
 ## Home Assistant widgets
@@ -104,6 +118,13 @@ flow, the faster.
 
 Home Assistant counts energy once an hour, so like its card the page can be up to an hour behind. The
 battery's charge is live.
+
+## Calendar
+
+Appears by itself once Home Assistant has a calendar (Google Calendar, CalDAV, Local Calendar and
+others). It lists today and the next two weeks, day by day, each calendar in its own colour; swipe
+up and down to scroll. All of them by default; choose which in [Configure](#set-up-from-home-assistant).
+It reads the calendars again every five minutes while it's on screen.
 
 ## Music
 

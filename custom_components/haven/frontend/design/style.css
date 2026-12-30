@@ -2293,3 +2293,24 @@ html.saver #saverCap { bottom: 48px; }
 .mcthumb { width: 860px; height: 484px; margin-top: 380px; }
 #medInfo { padding-left: var(--side); padding-right: var(--side); }
 #stage[class] .mtile.focused .mthumb { transform: none; box-shadow: none; }
+
+/* ---- Calendar: the next two weeks, one card that scrolls under the finger */
+.calcard {
+    position: absolute; left: var(--side); right: var(--side); top: var(--head); bottom: calc(var(--foot) + 20px);
+    box-sizing: border-box; padding: 18px 40px 30px;
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: calc(36px * var(--r));
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+}
+.calcard::-webkit-scrollbar { display: none; }
+.calday h3 {
+    margin: 22px 0 6px; font-size: 22px; font-weight: 600; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--fg-dim);
+}
+.calev { display: flex; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--card-border); color: var(--fg); }
+.calday h3 + .calev { border-top: 0; }
+.calev i { flex: none; width: 8px; height: 44px; margin-right: 22px; border-radius: 4px; }
+.calev .when { flex: none; width: 210px; font-size: 26px; line-height: 44px; color: var(--fg-dim); }
+.calev .what { flex: 1; min-width: 0; font-size: 32px; line-height: 44px; overflow-wrap: break-word; }
+.calev small { display: block; font-size: 22px; line-height: 30px; color: var(--fg-dim); }
+.calnone { padding: 14px 0; font-size: 26px; color: var(--fg-dim); }
+.calempty { position: absolute; left: 0; right: 0; top: 400px; text-align: center; color: var(--fg-dim); font-size: 34px; }

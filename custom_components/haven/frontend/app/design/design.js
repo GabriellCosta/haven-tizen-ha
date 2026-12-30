@@ -276,6 +276,7 @@
                 '<section class="page" id="pageMusic"><section id="musArea"></section></section>' +
                 '<section class="page" id="pageEnergy"><section id="enArea"></section></section>' +
                 '<section class="page" id="pageMedia"><section id="medArea"></section></section>' +
+                '<section class="page" id="pageCalendar"><section id="calArea"></section></section>' +
             '</div>' +
             '<div id="tabs"></div>' +
             '<div id="saverCap"></div>' +
@@ -1381,6 +1382,8 @@
             ha.status = 'connected';
             if (ha.discovered) { haSubscribe(); } else { haDiscover(); }
             musOnConnect();
+            managedLoad();
+            if (page === P_CAL) { calLoad(true); }
             if (pos(P_MED) >= 0 && (page === P_MED || !med.loadedAt)) { medLoad(true); }
         } else if (msg.type === 'auth_invalid') {
             if (H.ha().signedIn && !ha.refreshTried) {
@@ -1433,6 +1436,7 @@
             }
             haSubscribe();
             renderWidgets();
+            pagesUpdate();                        // Calendar shows once Home Assistant has a calendar
             if (mode === 'picker') { renderPicker(); }
             if (done) { done(); }
         }
@@ -1679,15 +1683,15 @@
 
     // A page's number is its identity (and its place in #pages); ORDER is what's shown, left to right
     // (Settings > Screens). Home is always there and always first.
-    var PAGE_NAMES = ['Home', 'Controls', 'Weather', 'Cameras', 'Music', 'Energy', 'Media'];
-    var PAGE_KEYS = ['home', 'controls', 'weather', 'cameras', 'music', 'energy', 'media'];
+    var PAGE_NAMES = ['Home', 'Controls', 'Weather', 'Cameras', 'Music', 'Energy', 'Media', 'Calendar'];
+    var PAGE_KEYS = ['home', 'controls', 'weather', 'cameras', 'music', 'energy', 'media', 'calendar'];
     var P_HOME = 0, P_CTL = 1, P_WX = 2, P_CAM = 3;
     var ORDER = [0, 1, 2, 3];
     var tabFocus = null;      // the toolbar at the top has the focus: 0 = the gear, 1.. = ORDER[n - 1]
     var tabsSig = '';
     var page = 0;
-    var sel = ['none', null, null, null, null, null, null];   // focus per page: 'none', 'edge:l', 'edge:r', 'eid:<id>', 'cam:<id>', 'day:<n>', 'mus', 'med'
-    var selBeforeEdge = [null, null, null, null, null, null, null];
+    var sel = ['none', null, null, null, null, null, null, null];   // focus per page: 'none', 'edge:l', 'edge:r', 'eid:<id>', 'cam:<id>', 'day:<n>', 'mus', 'med'
+    var selBeforeEdge = [null, null, null, null, null, null, null, null];
     var pageTimer = null;
 
     function pos(p) { return ORDER.indexOf(p); }
@@ -1708,7 +1712,7 @@
 
     // A screen that's ticked and can show now (Energy needs an Energy dashboard).
     function screenShows(p, off) {
-        return (off || cfg.screensOff || []).indexOf(PAGE_KEYS[p]) < 0 && (p !== P_EN || en.known);
+        return (off || cfg.screensOff || []).indexOf(PAGE_KEYS[p]) < 0 && (p !== P_EN || en.known) && (p !== P_CAL || calEids().length > 0);
     }
 
     function computeOrder() {
@@ -1766,6 +1770,7 @@
         if (p === P_MUS) { musLoad(false); }
         if (p === P_MED) { medLoad(false); }
         if (p === P_EN) { enLoad(false); }
+        if (p === P_CAL) { calLoad(false); }
         enAnimate();
     }
 
@@ -3273,6 +3278,164 @@
     // what's on, and the remote's media keys work on every page. Title, artist and cover come from
     // the MP3 tags of the song that's playing and the next one only (never the whole folder), and
     // the names and lengths learnt that way are kept, so the list shows them from then on.
+
+    // ---------------------------------------------------------- settings from Home Assistant
+    // The Haven integration (Settings > Devices & services > Haven > Configure) can choose the
+    // screens, the widgets and the calendars for every screen that runs Haven. What it sets wins
+    // over this screen's own choice and can't be changed here; what it leaves empty stays local.
+    // Read over the connection (haven/config) when it opens and every minute after.
+
+    var MANAGED_NOTE = 'Set in Home Assistant: Settings > Devices & services > Haven > Configure';
+    var managed = { screens: null, widgets: null, calendars: null, sig: '' };
+
+    function managedLoad() {
+        haSend('haven/config', {}, function (ok, r) {
+            if (!ok || !r) { return; }       // an older integration, or Haven isn't installed as one
+            var list = function (v) { return v && v.length ? v : null; };
+            var m = { screens: list(r.screens), widgets: list(r.widgets), calendars: list(r.calendars) };
+            m.sig = JSON.stringify([m.screens, m.widgets, m.calendars]);
+            if (m.sig === managed.sig) { return; }
+            managed = m;
+            if (m.screens) {
+                cfg.screens = ['home'];
+                each(m.screens, function (k) { if (k !== 'home' && PAGE_KEYS.indexOf(k) >= 0) { cfg.screens.push(k); } });
+                cfg.screensOff = [];
+                each(PAGE_KEYS, function (k) { if (cfg.screens.indexOf(k) < 0) { cfg.screensOff.push(k); } });
+                save('screens');
+                save('screensOff');
+            }
+            if (m.widgets) { cfg.widgets = m.widgets.slice(0); save('widgets'); }
+            cal.sig = '';
+            pagesUpdate();
+            renderWidgets();
+            if (page === P_CAL) { calLoad(true); }
+            if (mode === 'settings') { renderSettings(); }
+        });
+    }
+    setInterval(function () { if (ha.connected) { managedLoad(); } }, 60000);
+
+    // ---------------------------------------------------------- Calendar page
+    // The next two weeks of Home Assistant's calendars (calendar.get_events), as an agenda that
+    // scrolls under the finger. The calendars: those set in the integration, else all of them.
+
+    var P_CAL = 7;
+    var CAL_DAYS = 14, CAL_REFRESH = 300000;
+    var CAL_COLORS = ['#4f9dff', '#ff8a4c', '#3ccf8e', '#c77dff', '#ffcc33', '#ff5c7a', '#33d1d1', '#b0b0b0'];
+    var cal = { events: null, at: 0, day: '', sig: '', loading: false, error: '', gen: 0, html: '' };
+
+    function calEids() { return managed.calendars || calendarEids(); }
+
+    // An all-day date ("2026-12-30") is that day here; a time carries its own offset.
+    function calParse(v) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+        if (m) { return { d: new Date(+m[1], +m[2] - 1, +m[3]), allDay: true }; }
+        var d = new Date(v);
+        return isNaN(d.getTime()) ? null : { d: d, allDay: false };
+    }
+
+    function calLoad(force) {
+        var ids = calEids(), today = new Date().toDateString();
+        if (!ha.connected || !ids.length || cal.loading) { return; }
+        var sig = ids.join(',');
+        if (!force && sig === cal.sig && today === cal.day && cal.at && Date.now() - cal.at < CAL_REFRESH) { return; }
+        var gen = ++cal.gen, start = new Date(), end;
+        start.setHours(0, 0, 0, 0);
+        end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + CAL_DAYS);
+        cal.loading = true;
+        haSend('call_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ids },
+            service_data: { start_date_time: start.toISOString(), end_date_time: end.toISOString() }, return_response: true },
+            function (ok, res, err) {
+                cal.loading = false;
+                if (gen !== cal.gen) { return; }
+                if (!ok) {
+                    cal.error = 'Could not read the calendars (' + ((err && err.message) || 'no answer') + ')';
+                    renderCalendar();
+                    return;
+                }
+                var got = (res && res.response) || {}, out = [];
+                each(ids, function (eid, ci) {
+                    each((got[eid] && got[eid].events) || [], function (ev) {
+                        var a = calParse(ev.start), b = calParse(ev.end);
+                        if (!a) { return; }
+                        out.push({ s: a.d, e: b ? b.d : a.d, allDay: a.allDay, title: ev.summary || '', where: ev.location || '', ci: ci, eid: eid });
+                    });
+                });
+                out.sort(function (x, y) { return (y.allDay - x.allDay) || (x.s - y.s); });
+                cal.events = out;
+                cal.error = '';
+                cal.at = Date.now();
+                cal.day = today;
+                cal.sig = sig;
+                renderCalendar();
+            });
+    }
+    setInterval(function () { if (page === P_CAL) { calLoad(false); } }, 60000);
+
+    function calDayName(d, i) {
+        if (i === 0) { return 'Today'; }
+        if (i === 1) { return 'Tomorrow'; }
+        return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+    }
+
+    function calName(eid) {
+        var st = ha.states[eid];
+        return (st && st.attributes && st.attributes.friendly_name) || eid.replace(/^calendar\./, '').replace(/_/g, ' ');
+    }
+
+    function renderCalendar() {
+        var box = $('calArea');
+        if (!box) { return; }
+        var html;
+        if (!cal.events) {
+            html = '<div class="calcard"><div class="calempty">' + esc(cal.error ||
+                (!ha.connected ? 'Waiting for Home Assistant...' : 'Reading the calendars...')) + '</div></div>';
+        } else {
+            var t0 = new Date(), days = [], i, many = calEids().length > 1;
+            t0.setHours(0, 0, 0, 0);
+            for (i = 0; i < CAL_DAYS; i++) { days.push({ d: new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + i), evs: [] }); }
+            // each event once: on its first day in these two weeks
+            each(cal.events, function (ev) {
+                var end = days[CAL_DAYS - 1].d.getTime() + 86400000, s0 = ev.s.getTime(), e0 = ev.e.getTime(), now0 = t0.getTime();
+                if (s0 >= end || e0 < now0 || (e0 === now0 && e0 > s0)) { return; }     // outside these two weeks
+                for (i = CAL_DAYS - 1; i > 0 && days[i].d > ev.s; i--) { /* the day it starts, or today */ }
+                days[i].evs.push(ev);
+            });
+            var list = '';
+            each(days, function (day, n) {
+                if (!day.evs.length && n > 0) { return; }
+                var next = new Date(day.d.getFullYear(), day.d.getMonth(), day.d.getDate() + 1), rows = '';
+                each(day.evs, function (ev) {
+                    var when, last = new Date(ev.e.getTime() - (ev.allDay ? 86400000 : 0));
+                    if (ev.allDay) {
+                        when = ev.e - ev.s > 86400000 ? 'Until ' + DAYS[last.getDay()].slice(0, 3) + ' ' + last.getDate() : 'All day';
+                    } else if (ev.s < day.d) {
+                        when = ev.e < next ? 'Until ' + enTime(ev.e) : 'All day';
+                    } else {
+                        when = enTime(ev.s) + (ev.e > ev.s && ev.e < next ? ' – ' + enTime(ev.e) : '');
+                    }
+                    var sub = [];
+                    if (ev.where) { sub.push(esc(ev.where)); }
+                    if (many) { sub.push(esc(calName(ev.eid))); }
+                    rows += '<div class="calev"><i style="background:' + CAL_COLORS[ev.ci % CAL_COLORS.length] + '"></i>' +
+                        '<span class="when">' + when + '</span><span class="what">' + (esc(ev.title) || '(no title)') +
+                        (sub.length ? '<small>' + sub.join(' · ') + '</small>' : '') + '</span></div>';
+                });
+                list += '<div class="calday"><h3>' + calDayName(day.d, n) + '</h3>' +
+                    (rows || '<div class="calnone">Nothing today</div>') + '</div>';
+            });
+            var any = false;
+            each(days, function (day) { if (day.evs.length) { any = true; } });
+            if (!any) { list += '<div class="calnone">Nothing in the next two weeks</div>'; }
+            if (cal.error) { list += '<div class="calnone">' + esc(cal.error) + '</div>'; }
+            html = '<div class="calcard" id="calList">' + list + '</div>';
+        }
+        if (html !== cal.html) {
+            var keep = $('calList') ? $('calList').scrollTop : 0;
+            cal.html = html;
+            box.innerHTML = html;
+            if ($('calList')) { $('calList').scrollTop = keep; }
+        }
+    }
 
     var P_MUS = 4;
     var MUS_ROOT = 'media-source://media_source';
@@ -5307,6 +5470,7 @@
     var pickRow = 0, pickItems = [];
 
     function openPicker() {
+        if (managed.widgets) { toast(MANAGED_NOTE, 7000); return; }
         setMode('picker');
         pickRow = 0;
         $('settings').hidden = true;
@@ -5732,6 +5896,7 @@
     var scr = { row: 0, moving: null };
 
     function openScreens() {
+        if (managed.screens) { toast(MANAGED_NOTE, 7000); return; }
         setMode('screens');
         scr.row = 0;
         scr.moving = null;
@@ -5754,7 +5919,8 @@
             var note = p === startPage() ? 'Haven opens here'
                 : p === P_MUS ? 'songs from Home Assistant\'s media folder'
                 : p === P_MED ? 'photos and videos from Home Assistant\'s media folder'
-                : p === P_EN ? (en.known ? 'today\'s energy from Home Assistant' : 'appears once Home Assistant has an Energy dashboard') : '';
+                : p === P_EN ? (en.known ? 'today\'s energy from Home Assistant' : 'appears once Home Assistant has an Energy dashboard')
+                : p === P_CAL ? (calEids().length ? 'the next two weeks from Home Assistant\'s calendars' : 'appears once Home Assistant has a calendar') : '';
             html += '<li class="item' + (screenOn(p) ? ' checked' : '') + (scr.moving === p ? ' moving' : '') + (scr.row === i ? ' focused' : '') +
                 '" data-screen="' + PAGE_KEYS[p] + '"><span class="box"></span><span class="name">' + PAGE_NAMES[p] + '</span>' +
                 '<span class="where">' + note + '</span><span class="val">' + (scr.moving === p ? '↕ ' : '') + (i + 1) + '</span></li>';
@@ -5818,12 +5984,13 @@
         if (def.action === 'widgets') {
             if (!H.ha().token) { return 'Not signed in'; }
             if (!ha.connected) { return ha.authFailed ? 'Token rejected' : 'Not connected'; }
-            return selectedOf('sensor').length + ' sensors, ' + selectedOf('button').length + ' controls, ' + selectedOf('camera').length + ' cameras';
+            return selectedOf('sensor').length + ' sensors, ' + selectedOf('button').length + ' controls, ' + selectedOf('camera').length + ' cameras' +
+                (managed.widgets ? ' (set in Home Assistant)' : '');
         }
         if (def.action === 'screens') {
             var names = [];
             each(screensList(), function (p) { if (screenOn(p)) { names.push(PAGE_NAMES[p]); } });
-            return names.length ? names.join(', ') : 'Home';
+            return (names.length ? names.join(', ') : 'Home') + (managed.screens ? ' (set in Home Assistant)' : '');
         }
         if (def.action === 'address') { return shortBase(); }
         if (def.action === 'signin') {

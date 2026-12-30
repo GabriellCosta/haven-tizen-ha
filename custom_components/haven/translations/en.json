@@ -9,5 +9,36 @@
     "abort": {
       "single_instance_allowed": "Haven is already set up."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Haven on every screen",
+        "description": "What each screen running Haven shows. A choice left empty is made on the screen itself (Haven's Settings). Screens pick up changes within a minute.",
+        "data": {
+          "screens": "Screens",
+          "widgets": "Widgets",
+          "calendars": "Calendars"
+        },
+        "data_description": {
+          "screens": "Shown after Home. Energy appears only with an Energy dashboard, Calendar only with a calendar.",
+          "widgets": "Sensors on Home; lights, switches and scenes on Controls; cameras on Cameras. In the order chosen.",
+          "calendars": "For the Calendar screen. Empty: every calendar."
+        }
+      }
+    }
+  },
+  "selector": {
+    "screens": {
+      "options": {
+        "controls": "Controls",
+        "weather": "Weather",
+        "cameras": "Cameras",
+        "music": "Music",
+        "energy": "Energy",
+        "media": "Media",
+        "calendar": "Calendar"
+      }
+    }
   }
 }

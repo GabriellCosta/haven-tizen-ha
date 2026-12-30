@@ -9,6 +9,9 @@ made by tools/publish_app.py), so nothing is copied to /config/www by hand:
 
 These are public like /local/: the page holds no data, and the fridge signs in to Home Assistant
 (its own login page) before it shows any.
+
+Configure (the options) chooses the screens, widgets and calendars for every screen at once; the
+page reads them over its signed-in connection with the haven/config command.
 """
 
 from __future__ import annotations
@@ -16,12 +19,17 @@ from __future__ import annotations
 from pathlib import Path
 
 from aiohttp import web
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
 
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from .const import DOMAIN, URL_BASE
+from .const import CONF_CALENDARS, CONF_SCREENS, CONF_WIDGETS, DOMAIN, URL_BASE
 
 FRONTEND = Path(__file__).parent / "frontend"
 
@@ -41,12 +49,39 @@ class HavenPageView(HomeAssistantView):
         return web.FileResponse(FRONTEND / "app" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "haven/config"})
+@callback
+def ws_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """What Configure set; an empty list leaves that choice to the screen."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    opts = entries[0].options if entries else {}
+    connection.send_result(msg["id"], {k: list(opts.get(k) or []) for k in (CONF_SCREENS, CONF_WIDGETS, CONF_CALENDARS)})
+
+
+def _add_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A "Visit" link to the page on the integration's page (Settings > Devices & services)."""
+    try:
+        # the address set in Settings > System > Network; a device's link must be a full URL
+        url = get_url(hass, allow_cloud=False) + f"{URL_BASE}/app/"
+    except NoURLAvailableError:
+        url = None
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="Haven",
+        entry_type=dr.DeviceEntryType.SERVICE,
+        configuration_url=url,
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Start serving Haven."""
+    _add_link(hass, entry)
     # Home Assistant can't take an HTTP path back, so they're added once per run; a reload of the
     # entry (or removing it and adding it again) finds them in place.
     if hass.data.get(DOMAIN):
         return True
+    websocket_api.async_register_command(hass, ws_config)
     hass.http.register_view(HavenPageView())    # before the folders, so /haven/app/ is this view
     paths = [
         StaticPathConfig(f"{URL_BASE}/app", str(FRONTEND / "app"), False),

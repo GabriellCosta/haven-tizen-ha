@@ -49,6 +49,9 @@ browser.
 - **[Music](docs/guide.md#music) and [Media](docs/guide.md#media):** the songs, photos and videos in
   Home Assistant's media folder, with a slideshow.
 - **[Energy](docs/guide.md#energy):** today's energy, animated like Home Assistant's own card.
+- **[Calendar](docs/guide.md#calendar):** the next two weeks from Home Assistant's calendars.
+- **[Set up from Home Assistant](docs/guide.md#set-up-from-home-assistant):** choose the screens,
+  widgets and calendars on Haven's integration page, without touching the fridge.
 - **[Notifications](docs/guide.md#notifications):** any Home Assistant automation can show a message
   or a camera at the top right.
 - **Looks:** eight themes, [wallpapers](docs/guide.md#wallpapers-and-online-photos), [seasonal and
@@ -96,6 +99,8 @@ More in [docs/screenshots](docs/screenshots).
      **Integration**.
    - Find **Haven** in HACS, **Download**, then restart Home Assistant.
    - Settings > Devices & services > **Add integration** > **Haven** > Submit.
+     Haven's page there then has a **Visit** link that opens `/haven/app/` (it uses the address in
+     Settings > System > Network).
 
    Home Assistant now serves Haven at `http://<HA-IP>:8123/haven/app/`. Nothing is copied to
    `/config/www` and no configuration changes. Updates come through HACS (Update, then restart);
@@ -133,7 +138,8 @@ More in [docs/screenshots](docs/screenshots).
    skips the login page. Then bookmark the page, and set it as the browser's home page if the
    browser allows it.
 
-Haven picks a set of widgets by itself. Change them in Settings > Home Assistant widgets.
+Haven picks a set of widgets by itself. Change them in Settings > Home Assistant widgets, or for
+every screen at once from Home Assistant: Settings > Devices & services > Haven > **Configure**.
 
 To try it on a computer first, see [Try it on a computer](docs/development.md#try-it-on-a-computer).
 
@@ -161,7 +167,7 @@ Settings > **Status** usually says what's wrong.
 | Home Assistant's login page doesn't open, or loops | Open Settings > Home Assistant sign-in to try again. Check that the address in Settings > Home Assistant address is `http://<HA-IP>:8123` |
 | "Sign in to Home Assistant" on every page | Settings > Home Assistant sign-in. A sign-in ends if the user's refresh token is removed in Home Assistant or isn't used for 90 days |
 | *Integration 'packages' not found* | `packages:` must be under `homeassistant:` in `configuration.yaml` |
-| A page is missing | Tick it in Settings > Screens. Energy needs an Energy dashboard in Home Assistant |
+| A page is missing | Tick it in Settings > Screens (or in Haven's Configure in Home Assistant, if set there). Energy needs an Energy dashboard in Home Assistant, Calendar a calendar |
 | A camera shows only snapshots | Status shows why; use the camera's H.264 sub-stream |
 | Media thumbnails stay empty (icons only) | Copy `haven_media_thumbs.py` and `haven.yaml` (setup step 4), restart Home Assistant |
 | Music: "No songs in Music yet" | Copy songs into `/media/Music`, or pick the folder in Settings > Music folder |

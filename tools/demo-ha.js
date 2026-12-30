@@ -38,8 +38,36 @@
         st('scene.dinner', 'unknown', { friendly_name: 'Dinner' }),
         st('scene.good_night', 'unknown', { friendly_name: 'Good Night' }),
         st('camera.front_door', 'idle', { friendly_name: 'Front Door', entity_picture: IMG + 'wall-01.jpg', supported_features: 2 }),
-        st('camera.garden', 'idle', { friendly_name: 'Garden', entity_picture: IMG + 'wall-03.jpg', supported_features: 2 })
+        st('camera.garden', 'idle', { friendly_name: 'Garden', entity_picture: IMG + 'wall-03.jpg', supported_features: 2 }),
+        st('calendar.family', 'off', { friendly_name: 'Family' }),
+        st('calendar.school', 'off', { friendly_name: 'School' })
     ];
+
+    // Calendar events from today: [calendar, day from today, start hour (null: all day), hours or days, title, place]
+    var EVENTS = [
+        ['family', 0, 8.5, 0.5, 'School run', ''], ['family', 0, 19, 1.5, 'Dinner with Ana and Rui', 'Home'],
+        ['school', 1, null, 1, 'Sports day', ''], ['family', 1, 17.25, 1, 'Swimming lesson', 'Municipal pool'],
+        ['family', 3, 10, 2, 'Groceries', 'Market'], ['school', 4, null, 3, 'Winter break', ''],
+        ['family', 6, 12, 2, 'Lunch at grandma\'s', 'Porto'], ['family', 9, 9, 1, 'Dentist', 'Clinic, 2nd floor']
+    ];
+    function iso(d) { return new Date(d).toISOString(); }
+    function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    function calEvents(ids) {
+        var out = {}, t0 = new Date(); t0.setHours(0, 0, 0, 0);
+        (ids || []).forEach(function (eid) { out[eid] = { events: [] }; });
+        EVENTS.forEach(function (e) {
+            var eid = 'calendar.' + e[0], day = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + e[1]), start, end;
+            if (!out[eid]) { return; }
+            if (e[2] === null) { start = ymd(day); end = ymd(new Date(day.getFullYear(), day.getMonth(), day.getDate() + e[3])); }
+            else { start = iso(day.getTime() + e[2] * 3600000); end = iso(day.getTime() + (e[2] + e[3]) * 3600000); }
+            out[eid].events.push({ start: start, end: end, summary: e[4], location: e[5] || undefined });
+        });
+        return out;
+    }
+    // Configure in the integration: nothing set, or with ?managed=1 a sample choice
+    var MANAGED = /[?&]managed=1(&|$)/.test(window.location.search)
+        ? { screens: ['calendar', 'controls'], widgets: ['sensor.fridge_temperature', 'sensor.freezer_temperature', 'light.kitchen', 'scene.dinner'], calendars: ['calendar.family'] }
+        : { screens: [], widgets: [], calendars: [] };
     var AREAS = [['kitchen', 'Kitchen'], ['living_room', 'Living Room'], ['bedroom', 'Bedroom'], ['hallway', 'Hallway'], ['garden', 'Garden']];
     var AREA_OF = {
         'sensor.fridge_temperature': 'kitchen', 'sensor.freezer_temperature': 'kitchen', 'binary_sensor.fridge_door': 'kitchen',
@@ -159,6 +187,12 @@
         if (t === 'weather/subscribe_forecast') {
             this._result(m.id, null);
             this._emit({ id: m.id, type: 'event', event: { type: m.forecast_type, forecast: forecast(m.forecast_type) } });
+            return;
+        }
+        if (t === 'haven/config') { this._result(m.id, MANAGED); return; }
+        if (t === 'call_service' && m.domain === 'calendar' && m.service === 'get_events') {
+            var cids = m.target && m.target.entity_id;
+            this._result(m.id, { context: { id: 'demo' }, response: calEvents(cids instanceof Array ? cids : [cids]) });
             return;
         }
         if (t === 'call_service') {

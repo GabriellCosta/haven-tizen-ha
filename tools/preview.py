@@ -8,7 +8,7 @@ folder, and serves it at http://localhost:PORT/local/haven/app/ (default port 81
 every network interface, so the fridge can open http://<this-computer-IP>:PORT/local/haven/app/.
 
 --demo  adds tools/demo-ha.js to the page: a pretend Home Assistant with sample sensors, lights,
-        weather, cameras, energy and photos, so every page shows filled in. Without it the page
+        weather, cameras, energy, photos and calendars, so every page shows filled in. Without it the page
         has no Home Assistant behind it (add ?nologin=1 so it doesn't look for a login page).
 
 Rebuilds the copy at every start: run it again after changing files.
