@@ -128,8 +128,10 @@ More in [docs/screenshots](docs/screenshots).
    - Check the configuration, restart Home Assistant, then run `shell_command.haven_wallpapers`
      once from Settings > Developer Tools > Actions.
 5. **On the fridge:** open the browser at `http://<HA-IP>:8123/haven/app/`. Haven goes to
-   Home Assistant's login page: sign in as the fridge user. Then bookmark the page, and set it as
-   the browser's home page if the browser allows it.
+   Home Assistant's login page: sign in as the fridge user. If that browser is already signed in to
+   Home Assistant's own dashboard (with "Keep me logged in" ticked), Haven uses that sign-in and
+   skips the login page. Then bookmark the page, and set it as the browser's home page if the
+   browser allows it.
 
 Haven picks a set of widgets by itself. Change them in Settings > Home Assistant widgets.
 
@@ -176,6 +178,9 @@ doesn't match the address.
 - The fridge signs in with Home Assistant's own login and keeps only a refresh token, in the
   browser's storage for this page. Use a separate non-admin user: it can still read and switch
   everything, but it can't change Home Assistant's configuration.
+- Haven can also reuse the sign-in that Home Assistant's own dashboard keeps in the same browser.
+  It only reads it, and Haven's sign-out forgets it without ending it, so the dashboard stays
+  signed in.
 - If the fridge is sold or reset, remove its sign-in: in Home Assistant, the fridge user's profile >
   Security > Refresh tokens, or delete the user.
 - A long-lived token also works (`?token=` once, or `haToken` in `shell-config.js` for a computer

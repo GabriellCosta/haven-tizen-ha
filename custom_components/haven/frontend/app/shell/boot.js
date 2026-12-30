@@ -304,10 +304,32 @@
         return true;
     }
 
+    // Home Assistant's own web page keeps its sign-in in this origin's localStorage ("hassTokens",
+    // when "Keep me logged in" was ticked). Served by Home Assistant, Haven shares that origin, so a
+    // browser already signed in to the dashboard needs no second login. Read only, never written.
+    function adoptHaSignIn(skip) {
+        var t = null, origin = window.location.protocol + '//' + window.location.host;
+        try { t = JSON.parse(window.localStorage.getItem('hassTokens')); } catch (e) { /* none, or not readable */ }
+        if (!t || !t.refresh_token || (t.hassUrl || '').replace(/\/+$/, '') !== origin ||
+                haInfo().url !== origin) { return false; }
+        var old = sget('haAuth', null);
+        if ((old && old.refresh === t.refresh_token) || skip === t.refresh_token) { return false; }
+        sset('haAuth', {
+            access: t.access_token || '',
+            refresh: t.refresh_token,
+            expires: t.expires || 0,
+            client: t.clientId || clientId(),
+            shared: true
+        });
+        return true;
+    }
+
     function signOut() {
         var auth = sget('haAuth', null);
         sset('haAuth', null);
-        if (auth && auth.refresh) {
+        // a sign-in shared with Home Assistant's page is only forgotten here: revoking it would
+        // sign that page out too
+        if (auth && auth.refresh && !auth.shared) {
             // ends the refresh token on Home Assistant too; the page goes on either way
             postForm(haInfo().url + '/auth/revoke', { token: auth.refresh }, function () {});
         }
@@ -317,7 +339,9 @@
         sset('haAuth', {
             access: json.access_token,
             refresh: json.refresh_token || (old && old.refresh),
-            expires: Date.now() + (json.expires_in || 1800) * 1000
+            expires: Date.now() + (json.expires_in || 1800) * 1000,
+            client: old && old.client,
+            shared: !!(old && old.shared)
         });
     }
 
@@ -326,11 +350,12 @@
     var refreshing = null;
     function freshToken(cb, force) {
         var auth = sget('haAuth', null), lt = sget('haToken', null) || CFG.haToken;
+        if (!lt && !auth && adoptHaSignIn()) { auth = sget('haAuth', null); }
         if (lt || !auth) { cb(lt || '', lt ? '' : 'not signed in'); return; }
         if (!force && auth.access && auth.expires - Date.now() > 60000) { cb(auth.access, ''); return; }
         if (refreshing) { refreshing.push(cb); return; }
         refreshing = [cb];
-        postForm(haInfo().url + '/auth/token', { grant_type: 'refresh_token', refresh_token: auth.refresh, client_id: clientId() },
+        postForm(haInfo().url + '/auth/token', { grant_type: 'refresh_token', refresh_token: auth.refresh, client_id: auth.client || clientId() },
             function (status, json) {
                 var w = refreshing, tok = '', why = '';
                 refreshing = null;
@@ -338,8 +363,9 @@
                     storeTokens(json, auth);
                     tok = json.access_token;
                 } else if (status === 400 || status === 403) {
-                    sset('haAuth', null);          // revoked or expired: sign in again
-                    why = 'signed out by Home Assistant';
+                    sset('haAuth', null);          // revoked or expired: sign in again, unless
+                    why = 'signed out by Home Assistant';  // Home Assistant's page has a newer one
+                    if (adoptHaSignIn(auth.refresh)) { freshToken(function (t, y) { for (var j = 0; j < w.length; j++) { w[j](t, y); } }, true); return; }
                 } else {
                     tok = auth.access || '';       // offline: the old token, the design retries later
                     why = 'Home Assistant unreachable';
@@ -582,6 +608,7 @@
         // Published to Home Assistant (.../haven/app/, by tools/publish_app.py) and no way in yet: go
         // to its login page once per visit. Only then: a computer test against tools/serve.py has
         // no login page.
+        if (!sget('haAuth', null) && !sget('haToken', null) && !CFG.haToken) { adoptHaSignIn(); }
         var info = haInfo(), origin = window.location.protocol + '//' + window.location.host;
         var published = pageBase() !== '' && base() === pageBase();
         if (!info.token && published && info.url === origin && !sessionFlag('authTried') && !/[?&]nologin=1(&|$)/.test(window.location.search)) {
