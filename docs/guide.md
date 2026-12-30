@@ -50,6 +50,10 @@ Without touching the fridge: in Home Assistant, Settings > Devices & services > 
 - **Screens:** the pages after Home. Unticked pages are hidden.
 - **Widgets:** the sensors, lights, switches, scenes and cameras to show, in the order chosen.
 - **Calendars:** the ones for the Calendar page. Empty: every calendar.
+- **Hide settings on the screen:** removes the gear, so nobody changes Haven by mistake. The gear
+  comes back by itself if the screen is ever signed out, so it can sign in again.
+- **Screen settings** (folded): everything behind the gear: wallpaper, screen saver, effects, clock,
+  weather style, theme, full screen, where sensors go and notifications.
 
 Every screen running Haven picks up a change within a minute. What's set here can't be changed on
 the screen (Settings says *set in Home Assistant*); a choice left empty stays the screen's own.

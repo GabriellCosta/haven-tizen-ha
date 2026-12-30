@@ -14,16 +14,39 @@
     "step": {
       "init": {
         "title": "Haven on every screen",
-        "description": "What each screen running Haven shows. A choice left empty is made on the screen itself (Haven's Settings). Screens pick up changes within a minute.",
+        "description": "What each screen running Haven shows. A choice left empty is made on the screen itself (Haven's gear). Screens pick up changes within a minute.",
         "data": {
           "screens": "Screens",
           "widgets": "Widgets",
-          "calendars": "Calendars"
+          "calendars": "Calendars",
+          "hide_settings": "Hide settings on the screen",
+          "look": "Screen settings"
         },
         "data_description": {
           "screens": "Shown after Home. Energy appears only with an Energy dashboard, Calendar only with a calendar.",
           "widgets": "Sensors on Home; lights, switches and scenes on Controls; cameras on Cameras. In the order chosen.",
-          "calendars": "For the Calendar screen. Empty: every calendar."
+          "calendars": "For the Calendar screen. Empty: every calendar.",
+          "hide_settings": "Removes the gear from Haven, so nobody changes it by mistake. Everything is then set here. The gear comes back by itself if the screen is signed out, so it can sign in again."
+        },
+        "sections": {
+          "look": {
+            "name": "Screen settings",
+            "description": "The settings behind Haven's gear. Empty: set on the screen.",
+            "data": {
+              "interval": "Change wallpaper",
+              "saver": "Screen saver",
+              "source": "Wallpapers",
+              "motion": "Slow wallpaper motion",
+              "captions": "Wallpaper names",
+              "season": "Seasonal effects",
+              "clock24": "Clock",
+              "theme": "Theme",
+              "full": "Full screen",
+              "notify": "Notifications",
+              "wx_style": "Weather style",
+              "sen_loc": "Sensors location"
+            }
+          }
         }
       }
     }
@@ -38,6 +61,98 @@
         "energy": "Energy",
         "media": "Media",
         "calendar": "Calendar"
+      }
+    },
+    "interval": {
+      "options": {
+        "30": "Every 30 seconds",
+        "60": "Every minute",
+        "300": "Every 5 minutes",
+        "1800": "Every 30 minutes",
+        "0": "Never"
+      }
+    },
+    "saver": {
+      "options": {
+        "0": "Off",
+        "5": "After 5 minutes",
+        "10": "After 10 minutes",
+        "15": "After 15 minutes",
+        "30": "After 30 minutes"
+      }
+    },
+    "source": {
+      "options": {
+        "both": "Built-in + Home Assistant",
+        "ha": "Home Assistant",
+        "builtin": "Built-in",
+        "online-season": "Online: seasons and effects",
+        "online-nature": "Online: nature",
+        "online-curated": "Online: editors' picks"
+      }
+    },
+    "motion": {
+      "options": {
+        "false": "Off (fastest)",
+        "true": "On"
+      }
+    },
+    "captions": {
+      "options": {
+        "true": "Show",
+        "false": "Hide"
+      }
+    },
+    "season": {
+      "options": {
+        "auto": "Holidays, seasons and weather",
+        "holidays": "Holidays and seasons",
+        "weather": "Weather only",
+        "off": "Off"
+      }
+    },
+    "clock24": {
+      "options": {
+        "true": "24-hour",
+        "false": "12-hour"
+      }
+    },
+    "theme": {
+      "options": {
+        "dark": "Default",
+        "light": "Light",
+        "slate": "Slate",
+        "nightcity": "Night City",
+        "comic": "Comic Book",
+        "woodtype": "Woodtype",
+        "switch": "Switch",
+        "geocities": "Geocities 98",
+        "auto": "Auto (Default by night, Light by day)"
+      }
+    },
+    "full": {
+      "options": {
+        "false": "Off",
+        "true": "On (from the first tap)"
+      }
+    },
+    "notify": {
+      "options": {
+        "on": "On",
+        "nofilm": "Not during films",
+        "off": "Off"
+      }
+    },
+    "wx_style": {
+      "options": {
+        "a": "Today and week",
+        "b": "Next 24 hours and week"
+      }
+    },
+    "sen_loc": {
+      "options": {
+        "home": "Home",
+        "controls": "Controls"
       }
     }
   }

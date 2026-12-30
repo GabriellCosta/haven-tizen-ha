@@ -66,8 +66,9 @@
     }
     // Configure in the integration: nothing set, or with ?managed=1 a sample choice
     var MANAGED = /[?&]managed=1(&|$)/.test(window.location.search)
-        ? { screens: ['calendar', 'controls'], widgets: ['sensor.fridge_temperature', 'sensor.freezer_temperature', 'light.kitchen', 'scene.dinner'], calendars: ['calendar.family'] }
-        : { screens: [], widgets: [], calendars: [] };
+        ? { screens: ['calendar', 'controls'], widgets: ['sensor.fridge_temperature', 'sensor.freezer_temperature', 'light.kitchen', 'scene.dinner'], calendars: ['calendar.family'],
+            settings: { theme: 'light', clock24: 'false', interval: '300' }, hide_settings: /[?&]hide=1(&|$)/.test(window.location.search) }
+        : { screens: [], widgets: [], calendars: [], settings: {}, hide_settings: false };
     var AREAS = [['kitchen', 'Kitchen'], ['living_room', 'Living Room'], ['bedroom', 'Bedroom'], ['hallway', 'Hallway'], ['garden', 'Garden']];
     var AREA_OF = {
         'sensor.fridge_temperature': 'kitchen', 'sensor.freezer_temperature': 'kitchen', 'binary_sensor.fridge_door': 'kitchen',

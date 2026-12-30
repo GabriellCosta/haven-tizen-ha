@@ -51,7 +51,7 @@ browser.
 - **[Energy](docs/guide.md#energy):** today's energy, animated like Home Assistant's own card.
 - **[Calendar](docs/guide.md#calendar):** the next two weeks from Home Assistant's calendars.
 - **[Set up from Home Assistant](docs/guide.md#set-up-from-home-assistant):** choose the screens,
-  widgets and calendars on Haven's integration page, without touching the fridge.
+  widgets, calendars and every setting on Haven's integration page, and hide the gear on the fridge.
 - **[Notifications](docs/guide.md#notifications):** any Home Assistant automation can show a message
   or a camera at the top right.
 - **Looks:** eight themes, [wallpapers](docs/guide.md#wallpapers-and-online-photos), [seasonal and

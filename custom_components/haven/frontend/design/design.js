@@ -1399,6 +1399,7 @@
             ha.status = H.ha().signedIn ? 'sign-in rejected, sign in again in Settings' : 'token rejected';
             try { ha.ws.close(); } catch (e) { /* closing anyway */ }
             renderWidgets();
+            renderTabs();                          // the gear comes back, to sign in again
         } else if (msg.type === 'event' && msg.id === ha.subId) {
             haApplyEvent(msg.event || {});
         } else if (msg.type === 'event' && msg.id && (msg.id === wx.subDaily || msg.id === wx.subHourly)) {
@@ -1795,7 +1796,7 @@
     function renderTabs() {
         var tabs = $('tabs').children, dots = $('dots').children, i, c;
         for (i = 0; i < tabs.length; i++) {
-            c = 'tab' + (i === 0 ? ' gear' : '') + (i > 0 && ORDER[i - 1] === page ? ' on' : '') + (tabFocus === i ? ' focused' : '');
+            c = 'tab' + (i === 0 ? ' gear' + (gearHidden() ? ' off' : '') : '') + (i > 0 && ORDER[i - 1] === page ? ' on' : '') + (tabFocus === i ? ' focused' : '');
             if (tabs[i].className !== c) { tabs[i].className = c; }
         }
         for (i = 0; i < dots.length; i++) { c = ORDER[i] === page ? 'on' : ''; if (dots[i].className !== c) { dots[i].className = c; } }
@@ -1847,7 +1848,7 @@
         tabParked = false;
         if (k === KEY.LEFT || k === KEY.RIGHT) {
             var to = tabFocus + (k === KEY.LEFT ? -1 : 1);
-            if (to < 0 || to >= n) { return true; }
+            if (to < (gearHidden() ? 1 : 0) || to >= n) { return true; }
             tabFocus = to;
             if (to > 0 && ORDER[to - 1] !== page) { showPage(ORDER[to - 1]); } else { applyFocus(); }
         } else if (k === KEY.ENTER) {
@@ -3286,16 +3287,47 @@
     // Read over the connection (haven/config) when it opens and every minute after.
 
     var MANAGED_NOTE = 'Set in Home Assistant: Settings > Devices & services > Haven > Configure';
-    var managed = { screens: null, widgets: null, calendars: null, sig: '' };
+    var managed = { screens: null, widgets: null, calendars: null, settings: {}, sig: '' };
+
+    // Configure's "Hide settings on the screen": no gear, so nobody changes Haven by mistake. Kept
+    // across restarts so the gear doesn't flash at start; back whenever the screen isn't signed in,
+    // so it can sign in again.
+    function gearHidden() { return !!H.get('hideGear', false) && !!H.ha().token && !ha.authFailed; }
+
+    // A setting from Home Assistant as the type the page uses ("true" -> true, "60" -> 60).
+    function settingValue(key, v) {
+        var d = DEFAULTS[key];
+        if (typeof d === 'boolean') { return v === true || v === 'true'; }
+        if (typeof d === 'number') { var n = parseFloat(v); return isNaN(n) ? d : n; }
+        return String(v);
+    }
 
     function managedLoad() {
         haSend('haven/config', {}, function (ok, r) {
             if (!ok || !r) { return; }       // an older integration, or Haven isn't installed as one
             var list = function (v) { return v && v.length ? v : null; };
-            var m = { screens: list(r.screens), widgets: list(r.widgets), calendars: list(r.calendars) };
-            m.sig = JSON.stringify([m.screens, m.widgets, m.calendars]);
+            var m = { screens: list(r.screens), widgets: list(r.widgets), calendars: list(r.calendars), settings: {} }, k;
+            for (k in (r.settings || {})) {
+                if (r.settings.hasOwnProperty(k) && DEFAULTS.hasOwnProperty(k) && k !== 'widgets' && k !== 'screens' && k !== 'screensOff') {
+                    m.settings[k] = settingValue(k, r.settings[k]);
+                }
+            }
+            if (!!r.hide_settings !== !!H.get('hideGear', false)) {
+                H.set('hideGear', !!r.hide_settings);
+                if (r.hide_settings && mode === 'settings') { closeOverlays(); }
+                renderChrome();
+            }
+            m.sig = JSON.stringify([m.screens, m.widgets, m.calendars, m.settings]);
             if (m.sig === managed.sig) { return; }
             managed = m;
+            for (k in m.settings) {
+                if (m.settings.hasOwnProperty(k) && cfg[k] !== m.settings[k]) {
+                    var before = cfg[k];
+                    cfg[k] = m.settings[k];
+                    save(k);
+                    settingChanged(k, before);
+                }
+            }
             if (m.screens) {
                 cfg.screens = ['home'];
                 each(m.screens, function (k) { if (k !== 'home' && PAGE_KEYS.indexOf(k) >= 0) { cfg.screens.push(k); } });
@@ -6031,13 +6063,14 @@
             var li = document.createElement('li');
             li.innerHTML = '<span class="label"></span><span class="value' + (def.action ? ' action' : '') + '"></span>';
             li.firstChild.textContent = def.label;
-            li.lastChild.textContent = valueText(def);
+            li.lastChild.textContent = valueText(def) + (managed.settings[def.key] !== undefined ? ' (set in Home Assistant)' : '');
             if (i === setRow) { li.className = 'focused'; }
             grid.appendChild(li);
         });
     }
 
     function openSettings() {
+        if (gearHidden()) { return; }
         setMode('settings');
         setRow = 0;
         renderSettings();
@@ -6057,10 +6090,23 @@
         var def = SETTINGS_DEF[setRow];
         if (def.action) { return; }
         if (def.key === 'saver' && !cfg.interval) { toast('The screen saver shows changing wallpapers: set Change wallpaper first', 3500); return; }
+        if (managed.settings[def.key] !== undefined) { toast(MANAGED_NOTE, 7000); return; }
         var i = (optionIndex(def) + dir + def.options.length) % def.options.length;
         var before = cfg[def.key];
         cfg[def.key] = def.options[i][0];
         save(def.key);
+        if (def.key === 'musDir') {
+            cfg.musDirName = cfg.musDir ? def.options[i][1] : '';
+            save('musDirName');
+        }
+        settingChanged(def.key, before);
+        renderSettings();
+    }
+
+    // What a new value of a setting changes on screen, whether it came from the gear or from
+    // Home Assistant's Configure.
+    function settingChanged(key, before) {
+        var def = { key: key };
         if (def.key === 'interval') { scheduleWalls(); }
         if (def.key === 'interval' || def.key === 'saver') { saverArm(); }
         if (def.key === 'source') { onlineReset(); refreshHaWalls(); nextWall(); haSubscribe(); }
@@ -6078,17 +6124,12 @@
             if (before === 'off' || cfg.notify === 'off') { haSubscribe(); }
         }
         if (def.key === 'senLoc') { renderWidgets(); }
-        if (def.key === 'musDir') {
-            cfg.musDirName = cfg.musDir ? def.options[i][1] : '';
-            save('musDirName');
-            musFolderChanged();
-        }
+        if (def.key === 'musDir') { musFolderChanged(); }
         if (def.key === 'full') { goFull(cfg.full); }
         if (def.key === 'theme') {
             applyTheme();
             if (before === 'auto' || cfg.theme === 'auto') { haSubscribe(); }
         }
-        renderSettings();
     }
 
     // Signing out takes a second tap within 4 seconds, so a stray tap doesn't log the fridge out.

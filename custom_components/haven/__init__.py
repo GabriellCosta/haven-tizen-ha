@@ -19,7 +19,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from aiohttp import web
-import voluptuous as vol
+
+try:                                   # Home Assistant 2026 moved from voluptuous to probatio
+    import probatio as vol
+except ImportError:
+    import voluptuous as vol
 
 from homeassistant.components import websocket_api
 
@@ -29,7 +33,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from .const import CONF_CALENDARS, CONF_SCREENS, CONF_WIDGETS, DOMAIN, URL_BASE
+from .const import CONF_CALENDARS, CONF_HIDE_SETTINGS, CONF_LOOK, CONF_SCREENS, CONF_WIDGETS, DESIGN_KEYS, DOMAIN, URL_BASE
 
 FRONTEND = Path(__file__).parent / "frontend"
 
@@ -52,10 +56,13 @@ class HavenPageView(HomeAssistantView):
 @websocket_api.websocket_command({vol.Required("type"): "haven/config"})
 @callback
 def ws_config(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
-    """What Configure set; an empty list leaves that choice to the screen."""
+    """What Configure set; an empty choice leaves it to the screen."""
     entries = hass.config_entries.async_entries(DOMAIN)
     opts = entries[0].options if entries else {}
-    connection.send_result(msg["id"], {k: list(opts.get(k) or []) for k in (CONF_SCREENS, CONF_WIDGETS, CONF_CALENDARS)})
+    result = {k: list(opts.get(k) or []) for k in (CONF_SCREENS, CONF_WIDGETS, CONF_CALENDARS)}
+    result["settings"] = {DESIGN_KEYS.get(k, k): v for k, v in (opts.get(CONF_LOOK) or {}).items()}
+    result[CONF_HIDE_SETTINGS] = bool(opts.get(CONF_HIDE_SETTINGS))
+    connection.send_result(msg["id"], result)
 
 
 def _add_link(hass: HomeAssistant, entry: ConfigEntry) -> None:
