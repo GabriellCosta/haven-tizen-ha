@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Make TV-sized copies of your pictures for Haven and write the list the TV reads.
+"""Make screen-sized copies of your pictures for Haven and write the list it reads.
 
     python3 haven_wallpapers.py SOURCE_DIR TARGET_DIR [--budget SECONDS]
 
 SOURCE_DIR  your picture folder, read only (e.g. /media/Pictures). Subfolders included.
-TARGET_DIR  /config/www/haven/wallpapers (served to the TV at /local/haven/wallpapers/)
+TARGET_DIR  /config/www/haven/wallpapers (served at /local/haven/wallpapers/)
 
 - Every picture becomes a 1920x1080 JPEG of a few hundred KB. Landscape pictures (4:3 up
   to 21:9) are cropped to fill the screen; portrait or panorama ones are centred on a
@@ -14,7 +14,7 @@ TARGET_DIR  /config/www/haven/wallpapers (served to the TV at /local/haven/wallp
   original was deleted are removed. The originals are never modified.
 - Stops after --budget seconds (default 50, Home Assistant kills shell commands at 60)
   and continues on the next run, so a big first import finishes over a few runs.
-- Writes list.json last, atomically, so the TV never reads a half-written list.
+- Writes list.json last, atomically, so Haven never reads a half-written list.
 
 Needs Pillow, which ships with Home Assistant.
 """

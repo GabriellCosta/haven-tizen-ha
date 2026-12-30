@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Make thumbnails and TV-sized copies of your photos and videos for Haven's Media screen.
+"""Make thumbnails and screen-sized copies of your photos and videos for Haven's Media screen.
 
     python3 haven_media_thumbs.py MEDIA_DIR --folder=FOLDER [--budget SECONDS]
     python3 haven_media_thumbs.py MEDIA_DIR --all [--budget SECONDS]
 
 MEDIA_DIR   Home Assistant's media folder (/media on Home Assistant OS, "My media").
---folder    one folder inside it, as the TV sends it (URL-encoded, relative to MEDIA_DIR,
-            empty for the top). Only that folder, not its subfolders: the TV asks for each
+--folder    one folder inside it, as Haven sends it (URL-encoded, relative to MEDIA_DIR,
+            empty for the top). Only that folder, not its subfolders: Haven asks for each
             folder you open, so folders you never browse (camera recordings, say) are left
             alone.
 --all       every folder, for preparing everything ahead (run it by hand when you like).
@@ -14,7 +14,7 @@ MEDIA_DIR   Home Assistant's media folder (/media on Home Assistant OS, "My medi
 Writes into MEDIA_DIR/.haven, which Home Assistant's media browser hides:
   .haven/t/<path>.jpg   a thumbnail, at most 480 px, for the grid (photos and videos)
   .haven/s/<path>.jpg   a copy at most 1920x1080 for full screen (photos only)
-<path> is the file's own path, so the TV finds both without an index.
+<path> is the file's own path, so Haven finds both without an index.
 
 - Phone rotation (EXIF) is applied, so nothing shows sideways. Location and other metadata
   are not copied. The originals are never modified.
@@ -112,7 +112,7 @@ def video_thumb(src, out, ffmpeg):
 
 
 def safe_folder(media, folder):
-    """The folder the TV asked for, inside MEDIA_DIR, or None."""
+    """The folder Haven asked for, inside MEDIA_DIR, or None."""
     rel = unquote(folder or "").strip("/")
     if any(part in ("..", "") or part.startswith(".") for part in rel.split("/")) and rel:
         return None

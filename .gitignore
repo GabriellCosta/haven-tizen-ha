@@ -1,19 +1,9 @@
 ﻿# Your Home Assistant token lives here: never commit it
 app/shell-config.js
 
-# Tizen build output and signatures (tizen package writes these into app/)
-*.wgt
-app/.buildResult/
-app/.manifest.tmp
-app/author-signature.xml
-app/signature*.xml
-app/.sign/
-
 # Generated on Home Assistant from your own pictures
 ha/www/haven/wallpapers/*
 !ha/www/haven/wallpapers/list.json
-# and the edge colours of films, for the TV backlight
-ha/www/haven/backlight/
 
 # Tooling
 __pycache__/
@@ -22,3 +12,4 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+.venv/

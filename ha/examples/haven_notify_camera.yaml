@@ -1,4 +1,4 @@
-# Shows a camera on the TV when it sees a person or an animal.
+# Shows a camera on the fridge screen when it sees a person or an animal.
 #
 # Needs ha/packages/haven.yaml (script.haven_notify). Replace the two sensors and the camera with
 # yours. The sensors here are the kind a Reolink camera has; for the camera, take the low resolution
@@ -11,8 +11,8 @@
 # add a pause as the last action (mode: single ignores triggers meanwhile):
 #   - delay: "00:02:00"
 
-alias: "Haven: camera on the TV"
-description: "Shows the garden camera at the top right of the TV when it sees a person or an animal."
+alias: "Haven: camera on the fridge"
+description: "Shows the garden camera at the top right of the fridge screen when it sees a person or an animal."
 mode: single
 max_exceeded: silent
 triggers:

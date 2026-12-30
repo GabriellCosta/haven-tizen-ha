@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Haven",
+        "description": "Haven will be served at http://<Home Assistant address>:8123/haven/app/. Open that address in the fridge's browser and sign in."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Haven is already set up."
+    }
+  }
+}

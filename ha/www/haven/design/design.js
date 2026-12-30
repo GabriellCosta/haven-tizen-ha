@@ -1,9 +1,9 @@
 /* Haven design: everything you see. This file (and style.css next to it) can be edited
- * on Home Assistant at /config/www/haven/design/ and the TV picks the change up by itself.
+ * on Home Assistant at /config/www/haven/design/ and the screen picks the change up by itself.
  *
  * Rules for this file:
- *  - Plain ES5 (the TV runs an old Chromium): no arrow functions, let/const, classes, `?.`.
- *  - Use window.Haven for anything TV-specific (launching apps, storage, Home Assistant).
+ *  - Plain ES5 (the screen runs an old Chromium): no arrow functions, let/const, classes, `?.`.
+ *  - Use window.Haven for storage, the design update check and Home Assistant's address.
  *  - Call Haven.ready() once the screen is drawn, or the shell rolls the change back.
  *  - Never display or log Haven.ha().token.
  */
@@ -12,16 +12,7 @@
 
     var H = window.Haven;
 
-    // ------------------------------------------------------------------ dock apps
-    // The dock holds the apps you pick with the "+" tile (stored as Tizen app IDs, in order).
-    // These two are the defaults; they keep their own glyphs and are found by name if their
-    // usual ID differs on your TV. Press Yellow on the TV to see installed apps and their IDs.
-    var APPS = {
-        youtube: { name: 'YouTube', ids: ['9Ur5IzDKqV.TizenYouTube'], match: /youtube/i, glyph: 'play' },
-        internet: { name: 'Internet', ids: ['org.tizen.browser', 'com.samsung.tv.browser'], match: /^(internet|web ?browser|browser)$/i, glyph: 'globe' }
-    };
-    var SELF_ID = /^HavenHome1\./;          // never offer Haven itself in the app picker
-
+    // Icons drawn in the page: the toolbar's gear, Controls tiles, camera notifications.
     var GLYPHS = {
         play: '<svg class="glyph" viewBox="0 0 100 100"><path d="M38 28 L74 50 L38 72 Z" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>',
         globe: '<svg class="glyph" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5"><circle cx="50" cy="50" r="30"/><ellipse cx="50" cy="50" rx="13" ry="30"/><path d="M20 50 H80 M25 35 H75 M25 65 H75"/></svg>',
@@ -38,11 +29,9 @@
     };
 
     var KEY = {
-        LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13,
-        BACK: 10009, YELLOW: 405, BLUE: 406, B: 66, IME_DONE: 65376, IME_CANCEL: 65385,
-        ESC: 27, BACKSPACE: 8, Y: 89, EXIT: 10182,
-        CH_UP: 427, CH_DOWN: 428, PAGE_UP: 33, PAGE_DOWN: 34,  // CH +/- on the remote; Page Up/Down in preview
-        PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412, SPACE: 32   // media keys; Space in preview
+        // Touch is turned into these (see "touch"); a keyboard works too, for trying it on a computer.
+        LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, ESC: 27, BACKSPACE: 8,
+        Y: 89, B: 66, PAGE_UP: 33, PAGE_DOWN: 34, SPACE: 32
     };
 
     var MAX_SENSORS = 30, MAX_BUTTONS = 48, MAX_CAMERAS = 9;
@@ -112,7 +101,7 @@
             '--wx': '#1450a3', '--wx-focus': '#e23636', '--bar': '#e23636'
         } },
         // Woodtype: the palette of the MIT "Woodtype" Obsidian theme by abdallahaladl.
-        // Cream paper turned ink-dark for a TV: heavy white lines, hard offset shadows
+        // Cream paper turned ink-dark for a screen: heavy white lines, hard offset shadows
         // (style.css draws those under #stage.wt), squared corners and DM Sans.
         { id: 'woodtype', label: 'Woodtype', dark: true, chrome: 'wt', vars: {
             '--r': '0',
@@ -204,33 +193,26 @@
         { sec: 'Clock and weather', key: 'clock24', label: 'Clock', options: [[true, '24-hour'], [false, '12-hour']] },
         { key: 'wxStyle', label: 'Weather style', options: [['a', 'Today and week'], ['b', 'Next 24 hours and week']] },
         { sec: 'Look', key: 'theme', label: 'Theme', options: [] },     // filled in by themeOptions()
-        { key: '_backlight', label: 'TV backlight', action: 'backlight' },
-        { key: 'icons', label: 'Tile icons', options: [['simple', 'Simple'], ['original', 'App icons']] },
-        { sec: 'Screens and dock', key: '_screens', label: 'Screens', action: 'screens' },
-        { key: '_apps', label: 'Apps in the dock', action: 'apps' },
+        { key: 'full', label: 'Full screen', options: [[false, 'Off'], [true, 'On (from the first tap)']] },
+        { sec: 'Screens', key: '_screens', label: 'Screens', action: 'screens' },
         { key: '_widgets', label: 'Home Assistant widgets', action: 'widgets' },
         { key: 'senLoc', label: 'Sensors location', options: [['home', 'Home'], ['controls', 'Controls']] },
-        { sec: 'Services', key: '_jellyfin', label: 'Jellyfin', action: 'jellyfin' },
-        { key: 'musDir', label: 'Music folder', options: [] },            // filled in by musDirOptions()
+        { sec: 'Services', key: 'musDir', label: 'Music folder', options: [] },            // filled in by musDirOptions()
         { key: '_address', label: 'Home Assistant address', action: 'address' },
+        { key: '_signin', label: 'Home Assistant sign-in', action: 'signin' },
         { key: '_pexels', label: 'Online photos', action: 'pexels' },
         { key: 'notify', label: 'Notifications', options: [['on', 'On'], ['nofilm', 'Not during films'], ['off', 'Off']] },
         { sec: 'System', key: '_update', label: 'Check for design update', action: 'update' },
-        { key: '_diag', label: 'Installed apps and status', action: 'diag' }
+        { key: '_diag', label: 'Status', action: 'diag' }
     ];
 
     // widgets: entity IDs in display order; null = never chosen, so suggestions get picked.
-    // dockApps: app IDs in dock order; null = never chosen, so YouTube and Internet are used.
-    var DEFAULTS = { interval: 60, saver: 0, source: 'both', motion: false, season: 'auto', wxStyle: 'a', jfConvert: 'audio', jfMaxRes: 'auto', jfLibrary: 'show', theme: 'dark', clock24: true,
-        icons: 'simple', captions: true, focus: 0, widgets: null, dockApps: null, screens: null, screensOff: null,
-        musDir: '', musDirName: '', musShuffle: false, musRepeat: 'all', senLoc: 'home', medSecs: 5, medShuffle: false, medVideos: false, medMusic: false, notify: 'on',
-        bl: false, blHost: '', blBri: 60, blSmooth: 'normal', blFilm: 'follow', blRest: 'follow', blApps: 'off', blHue: 28, blSat: 60,
-        blSize: 55, blDens: 60, blTop: 68, blSide: 36, blBottom: 68, blFirst: 'bl', blDir: 'cw' };
+    var DEFAULTS = { interval: 60, saver: 0, source: 'both', motion: false, season: 'auto', wxStyle: 'a', theme: 'dark', clock24: true,
+        captions: true, widgets: null, screens: null, screensOff: null, full: false,
+        musDir: '', musDirName: '', musShuffle: false, musRepeat: 'all', senLoc: 'home', medSecs: 5, medShuffle: false, medVideos: false, medMusic: false, notify: 'on' };
     var cfg = {};
     (function () {
         for (var k in DEFAULTS) { if (DEFAULTS.hasOwnProperty(k)) { cfg[k] = H.get(k, DEFAULTS[k]); } }
-        // Settings > Jellyfin > Library page: Hide (before Settings > Screens existed)
-        if (cfg.screensOff === null && cfg.jfLibrary === 'hide') { cfg.screensOff = ['library']; }
         // Music arrives switched off, once; after that Settings > Screens decides
         if (!H.get('musIntro', false)) {
             var off = (cfg.screensOff || []).slice(0);
@@ -283,18 +265,14 @@
             '<div id="veil"></div>' +
             '<div id="pages">' +
                 '<section class="page" id="pageHome">' +
-                    '<section id="senBox" hidden><div id="sensors"></div></section><div id="senBar"><b></b></div>' +
-                    '<nav id="dock"><div id="dockTrack"></div></nav>' +
-                    '<div id="dockMoreL" class="dockMore">&lsaquo;</div><div id="dockMoreR" class="dockMore">&rsaquo;</div>' +
+                    '<section id="senBox" hidden><div id="sensors"></div></section>' +
                     '<div id="caption"></div>' +
                 '</section>' +
                 '<section class="page" id="pageControls">' +
                     '<section id="ctlArea"><div id="ctlTrack"></div></section>' +
-                    '<div id="ctlMoreU" class="dockMore vmore">&lsaquo;</div><div id="ctlMoreD" class="dockMore vmore">&rsaquo;</div>' +
                 '</section>' +
-                '<section class="page" id="pageWeather"><section id="wxArea"></section></section>' +     // pages in id order (P_HOME .. P_LIB); where each sits on screen comes from ORDER
+                '<section class="page" id="pageWeather"><section id="wxArea"></section></section>' +     // pages in id order (P_HOME .. P_MED); where each sits on screen comes from ORDER
                 '<section class="page" id="pageCameras"><section id="camArea"></section></section>' +
-                '<section class="page" id="pageLibrary"><section id="libArea"></section><section id="libDetail"></section></section>' +
                 '<section class="page" id="pageMusic"><section id="musArea"></section></section>' +
                 '<section class="page" id="pageEnergy"><section id="enArea"></section></section>' +
                 '<section class="page" id="pageMedia"><section id="medArea"></section></section>' +
@@ -328,36 +306,27 @@
                         '<div class="vbar"><div id="vidFill"></div><div id="vidMarks"></div><div id="vidThumb"><span id="vidTip"></span></div></div>' +
                         '<div class="vtimes"><span id="vidPos"></span><span id="vidDur"></span></div>' +
                         '<div class="vrow"><span id="vidTracks"></span>' +
-                            '<span>OK pause  ·  Left / Right 10 s  ·  CH chapters  ·  Up audio and subtitles  ·  Back to stop</span></div>' +
+                            '<span>Tap to pause  ·  Swipe for 10 s back or forward  ·  ✕ to stop</span></div>' +
                     '</div>' +
                 '</div>' +
             '</section>' +
-            '<section id="trk" hidden></section>' +
             '<section id="settings" class="overlay" hidden><div class="panel">' +
                 '<h2>Haven settings</h2><div id="settingsRows"></div>' +
-                '<p class="hint">Up / Down to choose &middot; Left / Right to change &middot; Back to close</p></div></section>' +
+                '<p class="hint">Tap a setting to change it &middot; &#10005; to close</p></div></section>' +
             '<section id="picker" class="overlay" hidden><div class="panel wide">' +
                 '<h2>Home Assistant widgets</h2><p id="pickCount" class="hint left"></p><ul id="pickList" class="picklist"></ul>' +
                 '<p class="hint" id="pickHint"></p></div></section>' +
             '<section id="screens" class="overlay" hidden><div class="panel">' +
                 '<h2>Screens</h2><p class="hint left">The screens you slide between, in this order. Haven opens on the first one.</p>' +
                 '<ul id="scrList" class="picklist"></ul><p id="scrHint" class="hint"></p></div></section>' +
-            '<section id="apps" class="overlay" hidden><div class="panel wide">' +
-                '<h2>Apps in the dock</h2><p id="appsCount" class="hint left"></p><ul id="appsList" class="picklist"></ul>' +
-                '<p id="appsHint" class="hint"></p></div></section>' +
             '<section id="editor" class="overlay" hidden><div class="panel">' +
                 '<h2 id="editTitle">Home Assistant address</h2>' +
                 '<p class="hint left" id="editHint">The IP is enough, for example 192.168.1.10. Haven adds :8123/local/haven/ itself.</p>' +
                 '<input id="addr" type="text" autocomplete="off" spellcheck="false">' +
-                '<p class="hint">OK or Done to save &middot; Back to cancel</p></div></section>' +
-            '<section id="blp" class="overlay" hidden><div class="panel">' +
-                '<h2>TV backlight<span id="blState"></span></h2>' +
-                '<div class="blcols"><ul id="blLeft"></ul><div class="blright"><ul id="blRows"></ul><canvas id="blCanvas" width="640" height="270"></canvas></div></div>' +
-                '<p class="hint left" id="blNote"></p><p class="hint" id="blHint"></p></div></section>' +
-            '<section id="jf" class="overlay" hidden><div class="panel jfpanel" id="jfPanel"></div></section>' +
+                '<p class="hint">Done on the keyboard to save &middot; &#10005; to cancel</p></div></section>' +
             '<section id="diag" class="overlay" hidden><div class="panel wide">' +
-                '<h2>Installed apps and status</h2><div id="diagStatus"></div><ul id="diagList"></ul>' +
-                '<p class="hint">Up / Down to scroll &middot; Back or Yellow to close</p></div></section>' +
+                '<h2>Status</h2><div id="diagStatus"></div>' +
+                '<p class="hint">&#10005; or tap outside to close</p></div></section>' +
             '<div id="toast"></div>' +
             '<div id="notes"></div>' +
             '<div id="fps"></div>' +
@@ -381,8 +350,7 @@
     var appliedTheme = '', appliedVars = [];
     function applyTheme() {
         var t = themeNow(), stage = $('stage'), k;
-        var want = 'theme-' + (t.dark ? 'dark' : 'light') + (t.chrome ? ' ' + t.chrome : '') +
-                   (/avplay-on/.test(stage.className) ? ' avplay-on' : '');
+        var want = 'theme-' + (t.dark ? 'dark' : 'light') + (t.chrome ? ' ' + t.chrome : '');
         if (stage.className !== want) { stage.className = want; }
         if (appliedTheme === t.id) { return; }        // set the palette only when the theme changes
         appliedTheme = t.id;
@@ -414,822 +382,13 @@
         clockTimer = setTimeout(tickClock, 60500 - d.getSeconds() * 1000 - d.getMilliseconds());
     }
 
-    // ------------------------------------------------------------------ Jellyfin: core
-    //
-    // A small Jellyfin client for the Library page, ported to ES5 from the Brewser Jellyfin
-    // Client's core.js: same endpoints, the same MediaBrowser auth header, Quick Connect, and the
-    // PlaybackInfo negotiation with a device profile. What differs is the target: a Samsung TV
-    // plays far more natively than the Switch, so the profile is built from what this TV reports
-    // it can decode (detected at startup, never assumed), and video conversion is a user choice
-    // (Settings > Jellyfin > Server conversion), because a Raspberry Pi can't transcode video.
-    // Needs Jellyfin 10.9 or newer.
-
-    var JF_VERSION = '1.0.0', JF_TICKS = 10000000, JF_MIN = [10, 9];
-    var jf = { url: '', token: '', userId: '', userName: '', serverName: '', version: '', deviceId: '',
-               userCfg: null, state: 'off', caps: null };
-
-    (function () {
-        var s = H.get('jfSession', null);
-        if (s && s.url && s.token && s.userId) {
-            jf.url = s.url; jf.token = s.token; jf.userId = s.userId; jf.userName = s.userName || '';
-            jf.serverName = s.serverName || ''; jf.version = s.version || ''; jf.state = 'signed-in';
-        }
-        jf.deviceId = H.get('jfDevice', null);
-        if (!jf.deviceId) {
-            jf.deviceId = '';
-            for (var i = 0; i < 32; i++) { jf.deviceId += Math.floor(Math.random() * 16).toString(16); }
-            H.set('jfDevice', jf.deviceId);
-        }
-    }());
-
-    function jfSignedIn() { return !!(jf.token && jf.userId); }
-
-    // "192.168.1.10" -> "http://192.168.1.10:8096"; full URLs (https, a /jellyfin path) are kept as given.
-    function jfNormalize(input) {
-        var s = String(input || '').replace(/^\s+|\s+$/g, '');
-        if (!s) { return ''; }
-        if (!/^https?:\/\//i.test(s)) { s = 'http://' + s; }
-        s = s.replace(/\/+$/, '');
-        if (/^http:\/\/[^\/:]+$/i.test(s)) { s += ':8096'; }          // bare host: Jellyfin's default port
-        return s;
-    }
-
-    // First guess: Jellyfin next to Home Assistant (the add-on listens on 8096).
-    function jfDefaultUrl() {
-        var m = /^(https?:\/\/[^\/:]+)/i.exec(H.ha().url || '');
-        return m ? m[1].replace(/^https:/i, 'http:') + ':8096' : '';
-    }
-
-    function jfVersionOk(v) {
-        var p = String(v || '').split('.');
-        var a = +p[0] || 0, b = +p[1] || 0;
-        return a > JF_MIN[0] || (a === JF_MIN[0] && b >= JF_MIN[1]);
-    }
-
-    function jfDeviceName() {
-        var pi = window.webapis && window.webapis.productinfo;
-        try { if (pi && pi.getRealModel) { return 'Samsung ' + pi.getRealModel(); } } catch (e) { /* not on a TV */ }
-        return H.isTV ? 'Samsung TV' : 'Browser';
-    }
-
-    // The auth header the official clients send: MediaBrowser Client=.., Device=.., DeviceId=.., Version=.., Token=..
-    function jfAuthHeader() {
-        return 'MediaBrowser Client="Haven", Device="' + encodeURIComponent(jfDeviceName()) + '", DeviceId="' + jf.deviceId +
-            '", Version="' + JF_VERSION + '"' + (jf.token ? ', Token="' + jf.token + '"' : '');
-    }
-
-    function jfQuery(q) {
-        var out = [], k;
-        for (k in q) {
-            if (q.hasOwnProperty(k) && q[k] !== undefined && q[k] !== null && q[k] !== '') {
-                out.push(encodeURIComponent(k) + '=' + encodeURIComponent(q[k]));
-            }
-        }
-        return out.length ? '?' + out.join('&') : '';
-    }
-
-    // For <img> and the player, which can't send headers: the token rides along as api_key.
-    function jfMediaUrl(path, q) {
-        var o = {}, k;
-        for (k in (q || {})) { if (q.hasOwnProperty(k)) { o[k] = q[k]; } }
-        if (jf.token) { o.api_key = jf.token; }
-        return jf.url + path + jfQuery(o);
-    }
-
-    // opts: { query, body, base (a server not signed in to yet), timeout }. Resolves the parsed JSON.
-    function jfRequest(method, path, opts) {
-        opts = opts || {};
-        var base = opts.base || jf.url;
-        return new Promise(function (resolve, reject) {
-            var x = new XMLHttpRequest();
-            function fail(msg, status) { var e = new Error(msg); e.status = status; reject(e); }
-            try { x.open(method, base + path + jfQuery(opts.query || {}), true); } catch (e) { fail('bad address ' + base, 0); return; }
-            x.timeout = opts.timeout || 15000;
-            x.setRequestHeader('Authorization', jfAuthHeader());
-            if (opts.body !== undefined) { x.setRequestHeader('Content-Type', 'application/json'); }
-            x.onload = function () {
-                if (x.status >= 200 && x.status < 300) {
-                    var t = x.responseText;
-                    if (opts.raw) { resolve(t); return; }
-                    try { resolve(t ? JSON.parse(t) : null); } catch (e) { resolve(null); }
-                } else {
-                    fail(method + ' ' + path + ' answered ' + x.status, x.status);
-                }
-            };
-            x.onerror = function () { fail('no Jellyfin server answered at ' + base, 0); };
-            x.ontimeout = function () { fail('no answer from ' + base + ' (timed out)', 0); };
-            x.send(opts.body !== undefined ? JSON.stringify(opts.body) : null);
-        });
-    }
-
-    // ---------------------------------------------------- sign in
-
-    function jfPublicInfo(base) { return jfRequest('GET', '/System/Info/Public', { base: base, timeout: 8000 }); }
-
-    function jfQcEnabled(base) {
-        return jfRequest('GET', '/QuickConnect/Enabled', { base: base }).then(function (r) { return r === true; }, function () { return false; });
-    }
-
-    function jfAdopt(base, res, info) {
-        if (!res || !res.AccessToken || !res.User || !res.User.Id) { throw new Error('Jellyfin did not return a session'); }
-        jf.url = base;
-        jf.token = res.AccessToken;
-        jf.userId = res.User.Id;
-        jf.userName = res.User.Name || '';
-        jf.userCfg = null;                     // reloaded for this user
-        jf.serverName = (info && info.ServerName) || jf.serverName;
-        jf.version = (info && info.Version) || jf.version;
-        jf.state = 'signed-in';
-        H.set('jfSession', { url: jf.url, token: jf.token, userId: jf.userId, userName: jf.userName,
-            serverName: jf.serverName, version: jf.version });
-        return res;
-    }
-
-    function jfAuthByName(base, info, user, pass) {
-        var keep = jf.token;
-        jf.token = '';                       // sign in fresh, even when switching servers
-        return jfRequest('POST', '/Users/AuthenticateByName', { base: base, body: { Username: user, Pw: pass } })
-            .then(function (res) { return jfAdopt(base, res, info); }, function (e) { jf.token = keep; throw e; });
-    }
-
-    // Quick Connect: Initiate -> show Code -> poll Connect until Authenticated -> exchange the secret.
-    function jfQcInitiate(base) {
-        var keep = jf.token;
-        jf.token = '';
-        return jfRequest('POST', '/QuickConnect/Initiate', { base: base }).then(function (r) { jf.token = keep; return r; },
-            function (e) { jf.token = keep; throw e; });
-    }
-
-    function jfQcCheck(base, secret) { return jfRequest('GET', '/QuickConnect/Connect', { base: base, query: { secret: secret } }); }
-
-    function jfQcFinish(base, info, secret) {
-        jf.token = '';
-        return jfRequest('POST', '/Users/AuthenticateWithQuickConnect', { base: base, body: { Secret: secret } })
-            .then(function (res) { return jfAdopt(base, res, info); });
-    }
-
-    function jfForget() {
-        jf.token = jf.userId = jf.userName = '';
-        jf.userCfg = null;
-        jf.state = 'off';
-        H.set('jfSession', null);
-    }
-
-    function jfLogout() {
-        var done = function () { jfForget(); };
-        return jfRequest('POST', '/Sessions/Logout', { timeout: 5000 }).then(done, done);   // a revoked token is fine: signing out anyway
-    }
-
-    // The signed-in user's settings (audio / subtitle languages); also tells us the session still works.
-    function jfVerify() {
-        if (!jfSignedIn()) { return Promise.resolve(null); }
-        return jfRequest('GET', '/Users/' + jf.userId).then(function (u) {
-            jf.userCfg = (u && u.Configuration) || {};
-            jf.state = 'signed-in';
-            return u;
-        }, function (e) {
-            if (e.status === 401 || e.status === 403) { jfForget(); jf.state = 'revoked'; }
-            else { jf.state = 'unreachable'; }
-            throw e;
-        });
-    }
-
-    // ---------------------------------------------------- library
-
-    var JF_FIELDS = 'PrimaryImageAspectRatio,Overview,ProductionYear,RunTimeTicks,OfficialRating,CommunityRating';
-
-    function jfViews() { return jfRequest('GET', '/UserViews', { query: { userId: jf.userId } }); }
-
-    // q: { parentId, startIndex, limit, sortBy, sortOrder, includeItemTypes, recursive, filters, searchTerm }
-    function jfItems(q) {
-        q = q || {};
-        return jfRequest('GET', '/Items', { query: {
-            userId: jf.userId, parentId: q.parentId, startIndex: q.startIndex || 0, limit: q.limit === undefined ? 60 : q.limit,
-            sortBy: q.sortBy || 'SortName', sortOrder: q.sortOrder || 'Ascending', includeItemTypes: q.includeItemTypes,
-            recursive: q.recursive, filters: q.filters, searchTerm: q.searchTerm, nameLessThan: q.nameLessThan,
-            collapseBoxSetItems: false,          // a Jellyfin collection must not swallow the titles it holds
-            fields: JF_FIELDS + ',SortName', enableUserData: true
-        } });
-    }
-
-    function jfResume(limit, types) {
-        return jfRequest('GET', '/UserItems/Resume', { query: { userId: jf.userId, limit: limit || 12, mediaTypes: 'Video',
-            includeItemTypes: types, fields: JF_FIELDS, enableUserData: true } });
-    }
-
-    function jfLatest(types, limit) {
-        return jfRequest('GET', '/Items/Latest', { query: { userId: jf.userId, includeItemTypes: types, limit: limit || 16,
-            fields: JF_FIELDS, enableUserData: true } });
-    }
-
-    function jfItem(id) { return jfRequest('GET', '/Items/' + id, { query: { userId: jf.userId, fields: 'Chapters,MediaStreams,Genres,Overview' } }); }
-
-    // A series: its seasons, and the episodes of one season.
-    function jfSeasons(id) {
-        return jfRequest('GET', '/Shows/' + id + '/Seasons', { query: { userId: jf.userId,
-            fields: 'PrimaryImageAspectRatio,UserData', enableUserData: true } });
-    }
-
-    function jfEpisodes(seriesId, seasonId) {
-        return jfRequest('GET', '/Shows/' + seriesId + '/Episodes', { query: { userId: jf.userId, seasonId: seasonId,
-            fields: 'PrimaryImageAspectRatio,RunTimeTicks,UserData', enableUserData: true,
-            sortBy: 'ParentIndexNumber,IndexNumber', sortOrder: 'Ascending' } });
-    }
-
-    // The episode to play next in a series, across seasons: the one part way through, else the
-    // next unwatched one (Jellyfin's own Next up, which leaves specials out).
-    function jfNextUp(seriesId) {
-        return jfRequest('GET', '/Shows/NextUp', { query: { userId: jf.userId, seriesId: seriesId, limit: 1,
-            fields: 'PrimaryImageAspectRatio,RunTimeTicks,UserData', enableUserData: true } });
-    }
-
-    // The episode right after `ep` in its series, across seasons: the list starts at `ep`,
-    // so the second item is the next one (one item means the series ends there).
-    function jfEpisodeAfter(seriesId, episodeId) {
-        return jfRequest('GET', '/Shows/' + seriesId + '/Episodes', { query: { userId: jf.userId, startItemId: episodeId, limit: 2,
-            fields: 'PrimaryImageAspectRatio,RunTimeTicks,UserData', enableUserData: true,
-            sortBy: 'ParentIndexNumber,IndexNumber', sortOrder: 'Ascending' } });
-    }
-
-    function jfSimilar(id, limit) {
-        return jfRequest('GET', '/Items/' + id + '/Similar', { query: { userId: jf.userId, limit: limit || 10, fields: JF_FIELDS } });
-    }
-
-    // Artwork at exactly the size drawn: the server resizes, the TV only decodes what it shows.
-    // opts: { type: 'Primary' | 'Backdrop' | 'Thumb', width, height, quality }
-    function jfImage(item, opts) {
-        opts = opts || {};
-        var type = opts.type || 'Primary', tag = type === 'Backdrop'
-            ? (item.BackdropImageTags && item.BackdropImageTags[0]) : (item.ImageTags && item.ImageTags[type]);
-        if (!tag || !item.Id) { return null; }
-        return jfMediaUrl('/Items/' + item.Id + '/Images/' + type, { tag: tag, fillWidth: opts.width, fillHeight: opts.height,
-            quality: opts.quality || 85 });
-    }
-
-    // ---------------------------------------------------- what this TV can play (detected, not assumed)
-
-    function jfDetectCaps() {
-        if (jf.caps) { return jf.caps; }
-        var v = document.createElement('video'), ms = window.MediaSource, wa = window.webapis || {};
-        function can(type) {
-            try {
-                if (ms && ms.isTypeSupported && ms.isTypeSupported(type)) { return true; }
-                var r = v.canPlayType ? v.canPlayType(type) : '';
-                return r === 'probably' || r === 'maybe';
-            } catch (e) { return false; }
-        }
-        function call(obj, fn) { try { return !!(obj && obj[fn] && obj[fn]()); } catch (e) { return false; } }
-        var tv = !!H.isTV, uhd = call(wa.productinfo, 'isUdPanelSupported');
-        var c = {
-            tv: tv, uhd: uhd,
-            h264: true,
-            // every Samsung UHD TV decodes HEVC; on other screens trust the probe
-            hevc: (tv && uhd) || can('video/mp4; codecs="hvc1.1.6.L150.B0"') || can('video/mp4; codecs="hev1.1.6.L150.B0"'),
-            vp9: can('video/webm; codecs="vp9"'),
-            av1: can('video/mp4; codecs="av01.0.08M.08"'),
-            hdr: call(wa.avinfo, 'isHdrTvSupport'),
-            aac: true, mp3: true,
-            ac3: tv || can('audio/mp4; codecs="ac-3"'),         // Samsung TVs decode Dolby Digital (Plus)
-            eac3: tv || can('audio/mp4; codecs="ec-3"'),
-            dts: can('audio/mp4; codecs="dtsc"') || can('audio/mp4; codecs="dtse"'),
-            truehd: can('audio/mp4; codecs="mlpa"'),
-            flac: can('audio/flac') || can('audio/mp4; codecs="flac"'),
-            opus: can('audio/webm; codecs="opus"'),
-            mkv: tv,                                              // the TV's player reads MKV; a browser doesn't
-            mp4: true, ts: tv, webm: can('video/webm; codecs="vp9"'),
-            model: '', platform: ''
-        };
-        try { if (wa.productinfo && wa.productinfo.getRealModel) { c.model = wa.productinfo.getRealModel(); } } catch (e) { /* preview */ }
-        try {
-            if (window.tizen && window.tizen.systeminfo) { c.platform = 'Tizen ' + window.tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version'); }
-        } catch (e2) { /* preview */ }
-        jf.caps = c;
-        return c;
-    }
-
-    // 4K for this TV: detected, or chosen in Settings > Jellyfin for a 4K set that reports itself as 1080p.
-    function jfUhd() { return cfg.jfMaxRes === '2160' || jfDetectCaps().uhd; }
-
-    function jfMaxSize() {
-        var c = jfDetectCaps(), r = cfg.jfMaxRes;
-        if (r === '2160') { return [3840, 2160]; }
-        if (r === '720') { return [1280, 720]; }
-        if (r === '1080' || !c.uhd) { return [1920, 1080]; }
-        return [3840, 2160];
-    }
-
-    // The DeviceProfile sent with PlaybackInfo: direct play everything this TV decodes; for the rest,
-    // ask for HLS with the video copied when possible (only audio converted: light even on a Pi).
-    function jfDeviceProfile() {
-        var c = jfDetectCaps(), size = jfMaxSize(), v = ['h264'], a = ['aac', 'mp3'], cont = ['mp4', 'm4v', 'mov'];
-        if (c.hevc) { v.push('hevc'); }
-        if (c.vp9) { v.push('vp9'); }
-        if (c.av1) { v.push('av1'); }
-        each(['ac3', 'eac3', 'dts', 'truehd', 'flac', 'opus'], function (k) { if (c[k]) { a.push(k === 'dts' ? 'dca,dts' : k); } });
-        if (c.mkv) { cont.push('mkv'); }
-        if (c.ts) { cont.push('ts', 'm2ts'); }
-        if (c.webm) { cont.push('webm'); }
-        var tAudio = ['aac'].concat(c.ac3 ? ['ac3'] : []).concat(c.eac3 ? ['eac3'] : []);
-        return {
-            Name: 'Haven (' + (c.model || (c.tv ? 'Samsung TV' : 'browser')) + ')',
-            MaxStreamingBitrate: 120000000,
-            MaxStaticBitrate: 120000000,
-            DirectPlayProfiles: [{ Container: cont.join(','), Type: 'Video', VideoCodec: v.join(','), AudioCodec: a.join(',') }],
-            TranscodingProfiles: [{ Container: 'ts', Type: 'Video', Protocol: 'hls', Context: 'Streaming',
-                VideoCodec: v.slice(0, c.hevc ? 2 : 1).join(','), AudioCodec: tAudio.join(','), MaxAudioChannels: '6',
-                MinSegments: 1, BreakOnNonKeyFrames: true }],
-            CodecProfiles: [{ Type: 'Video', Conditions: [
-                { Condition: 'LessThanEqual', Property: 'Width', Value: String(size[0]), IsRequired: true },
-                { Condition: 'LessThanEqual', Property: 'Height', Value: String(size[1]), IsRequired: true }
-            ].concat(c.hdr ? [] : [{ Condition: 'Equals', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false }]) }],
-            // Haven draws text subtitles itself; picture subtitles (PGS, DVD) can only be burned in,
-            // which is a full video conversion.
-            SubtitleProfiles: [
-                { Format: 'vtt', Method: 'External' }, { Format: 'srt', Method: 'External' },
-                { Format: 'subrip', Method: 'External' }, { Format: 'ass', Method: 'External' }, { Format: 'ssa', Method: 'External' },
-                { Format: 'pgssub', Method: 'Encode' }, { Format: 'dvdsub', Method: 'Encode' }
-            ]
-        };
-    }
-
-    // ---------------------------------------------------- playback negotiation
-
-    // opts: { startTicks, audioIndex, subtitleIndex, mediaSourceId, noDirectPlay }
-    function jfPlaybackInfo(itemId, opts) {
-        opts = opts || {};
-        var conv = cfg.jfConvert;
-        return jfRequest('POST', '/Items/' + itemId + '/PlaybackInfo', {
-            query: { userId: jf.userId, startTimeTicks: opts.startTicks || 0, maxStreamingBitrate: 120000000,
-                mediaSourceId: opts.mediaSourceId, audioStreamIndex: opts.audioIndex, subtitleStreamIndex: opts.subtitleIndex,
-                enableDirectPlay: !opts.noDirectPlay, enableDirectStream: true, enableTranscoding: conv !== 'off',
-                allowVideoStreamCopy: true, allowAudioStreamCopy: true, autoOpenLiveStream: true },
-            body: { DeviceProfile: jfDeviceProfile() }
-        });
-    }
-
-    function jfReasons(source) {
-        var r = source.TranscodeReasons || [];
-        return typeof r === 'string' ? r.split(',') : r;
-    }
-
-    // Would the server have to re-encode the video (or burn in subtitles)? That's the heavy kind.
-    function jfNeedsVideo(source) {
-        var heavy = false;
-        each(jfReasons(source), function (r) { if (/^Video|^SubtitleCodec|^RefFrames|^Anamorphic|^Interlaced/i.test(r)) { heavy = true; } });
-        return heavy;
-    }
-
-    // PlaybackInfo -> one URL for the player, honouring Settings > Jellyfin > Server conversion.
-    // returns { url, method: 'DirectPlay' | 'DirectStream' | 'Transcode', label, mediaSourceId, playSessionId, source }
-    function jfResolve(itemId, info) {
-        if (info && info.ErrorCode) { throw jfError('Jellyfin refused this title (' + info.ErrorCode + ')', 'refused'); }
-        var s = info && info.MediaSources && info.MediaSources[0];
-        if (!s || !s.Id) { throw jfError('Jellyfin returned nothing to play', 'empty'); }
-        var base = { mediaSourceId: s.Id, playSessionId: info.PlaySessionId || null, source: s };
-        if (s.SupportsDirectPlay) {
-            base.url = jfMediaUrl('/Videos/' + itemId + '/stream.' + (s.Container || 'mkv').split(',')[0],
-                { static: true, mediaSourceId: s.Id, deviceId: jf.deviceId, Tag: s.ETag });
-            base.method = 'DirectPlay';
-            base.label = 'Direct play';
-            return base;
-        }
-        if (!s.TranscodingUrl) {
-            throw jfError(cfg.jfConvert === 'off' ? 'This TV can\'t play this file as it is, and server conversion is off'
-                : 'Jellyfin offered no way to play this file', 'unplayable');
-        }
-        if (jfNeedsVideo(s) && cfg.jfConvert !== 'av') {
-            throw jfError('This file needs its video converted, which is off (Settings > Jellyfin > Server conversion)', 'needs-video');
-        }
-        var url = jf.url + s.TranscodingUrl;
-        if (!/[?&]api_key=/i.test(url) && jf.token) { url += (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + encodeURIComponent(jf.token); }
-        base.url = url;
-        base.method = jfNeedsVideo(s) ? 'Transcode' : 'DirectStream';
-        base.label = base.method === 'Transcode' ? 'Video converted' : (jfReasons(s).length ? 'Audio converted' : 'Remuxed');
-        return base;
-    }
-
-    function jfError(msg, code) { var e = new Error(msg); e.code = code; return e; }
-
-    // Progress reports: start once, every ~10 s and on pause / seek, stopped on exit (that saves the resume point).
-    // kind: 'start' | 'progress' | 'stopped'; ctx: { itemId, mediaSourceId, playSessionId, method, audioIndex, subIndex }
-    function jfReport(kind, ctx, seconds, paused) {
-        var path = kind === 'start' ? '/Sessions/Playing' : kind === 'stopped' ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
-        return jfRequest('POST', path, { body: { ItemId: ctx.itemId, MediaSourceId: ctx.mediaSourceId, PlaySessionId: ctx.playSessionId || undefined,
-            PlayMethod: ctx.method === 'Transcode' ? 'Transcode' : ctx.method === 'DirectStream' ? 'DirectStream' : 'DirectPlay',
-            AudioStreamIndex: ctx.audioIndex, SubtitleStreamIndex: ctx.subIndex === undefined ? -1 : ctx.subIndex,
-            PositionTicks: Math.max(0, Math.round((seconds || 0) * JF_TICKS)), IsPaused: !!paused, CanSeek: true } });
-    }
-
-    // A conversion keeps running on the server until it's told playback ended (a Pi notices).
-    function jfStopEncoding(playSessionId) {
-        if (!playSessionId) { return; }
-        jfRequest('DELETE', '/Videos/ActiveEncodings', { query: { deviceId: jf.deviceId, playSessionId: playSessionId } })
-            .then(null, function () { /* the server ends it by itself after a while */ });
-    }
-
-    // ------------------------------------------------------------------ Jellyfin: Settings panel
-    //
-    // Settings > Jellyfin. Not signed in: the server address (Home Assistant's own address on
-    // port 8096 is tried first), then Quick Connect (a code to approve on your phone) or a
-    // password. Signed in: server conversion, highest resolution, the languages from your
-    // Jellyfin profile, what this TV can play, change server, sign out.
-
-    var jfp = { view: 'connect', row: 0, items: [], addr: '', info: null, qcOn: false, msg: '', err: false,
-                code: '', secret: '', qcRun: 0, qcTimer: null, user: '', pass: '', input: null };
-
-    var JF_LOGO = '<svg class="jflogo" viewBox="0 0 100 100"><defs><linearGradient id="jfg" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0" stop-color="#aa5cc3"/><stop offset="1" stop-color="#00a4dc"/></linearGradient></defs>' +
-        '<path d="M50 8 L92 86 H8 Z" fill="none" stroke="url(#jfg)" stroke-width="9" stroke-linejoin="round"/>' +
-        '<path d="M50 44 L66 74 H34 Z" fill="url(#jfg)"/></svg>';
-
-    var JF_CONVERT = [['audio', 'Audio only (light, good for a Raspberry Pi)'], ['av', 'Audio and video (needs a strong server)'],
-        ['off', 'Off (only files this TV plays as they are)']];
-
-    function jfShortHost(u) { return String(u || '').replace(/^https?:\/\//, ''); }
-
-    function jfSettingsValue() {
-        if (jfSignedIn()) { return (jf.userName || 'Signed in') + ' on ' + jfShortHost(jf.url); }
-        return jf.state === 'revoked' ? 'Signed out (session ended)' : 'Not connected';
-    }
-
-    function jfOpen() {
-        mode = 'jf';
-        $('settings').hidden = true;
-        $('jf').hidden = false;
-        if (jfSignedIn()) { jfShowAccount(); } else { jfShowConnect(true); }
-    }
-
-    function jfClose() {
-        jfStopQc();
-        jfBlurInput();
-        $('jf').hidden = true;
-        $('settings').hidden = false;
-        mode = 'settings';
-        renderSettings();
-    }
-
-    // ---------------------------------------------------- views
-
-    function jfShowConnect(probe) {
-        jfStopQc();
-        jfp.view = 'connect';
-        jfp.addr = jfp.addr || jf.url || jfDefaultUrl();
-        jfConnectItems();
-        jfp.row = jfp.info && jfp.qcOn ? 1 : 0;
-        if (probe) { jfProbe(); } else { jfRender(); }
-    }
-
-    function jfConnectItems() {
-        var found = !!jfp.info && jfVersionOk(jfp.info.Version);
-        jfp.items = [
-            { type: 'input', key: 'addr', label: 'Server address', value: jfp.addr, hint: '192.168.1.10 or https://media.example.com/jellyfin',
-              done: function (v) { jfp.addr = jfNormalize(v); jfp.info = null; jfProbe(); } },
-            { type: 'row', label: 'Sign in with Quick Connect', value: found && !jfp.qcOn ? 'turned off on this server' : '',
-              off: !found || !jfp.qcOn, act: jfStartQc },
-            { type: 'row', label: 'Sign in with a password', off: !found, act: jfShowPassword },
-            { type: 'row', label: 'Close', act: jfClose }
-        ];
-    }
-
-    function jfProbe() {
-        var addr = jfp.addr;
-        jfp.info = null;
-        jfp.qcOn = false;
-        jfSetMsg(addr ? 'Looking for Jellyfin at ' + jfShortHost(addr) + '...' : 'Enter the address of your Jellyfin server.', false);
-        jfConnectItems();
-        jfRender();
-        if (!addr) { return; }
-        jfPublicInfo(addr).then(function (info) {
-            if (addr !== jfp.addr || jfp.view !== 'connect') { return null; }
-            jfp.info = info || {};
-            if (!jfVersionOk(jfp.info.Version)) {
-                jfSetMsg('Found Jellyfin ' + (jfp.info.Version || '(unknown version)') + ' at ' + jfShortHost(addr) +
-                    ', but Haven needs 10.9 or newer.', true);
-                jfConnectItems();
-                jfRender();
-                return null;
-            }
-            return jfQcEnabled(addr).then(function (on) {
-                if (addr !== jfp.addr || jfp.view !== 'connect') { return; }
-                jfp.qcOn = on;
-                jfSetMsg('Found ' + (jfp.info.ServerName ? '"' + jfp.info.ServerName + '", ' : '') + 'Jellyfin ' + jfp.info.Version + ' at ' +
-                    jfShortHost(addr) + (addr === jfDefaultUrl() ? ' (your Home Assistant)' : '') + '.', false);
-                jfConnectItems();
-                jfp.row = on ? 1 : 2;
-                jfRender();
-            });
-        }, function (e) {
-            if (addr !== jfp.addr || jfp.view !== 'connect') { return; }
-            jfSetMsg('No Jellyfin server answered at ' + jfShortHost(addr) + '. Check the address and port (Jellyfin uses 8096), ' +
-                'and that the server is running.', true);
-            jfConnectItems();
-            jfp.row = 0;
-            jfRender();
-        });
-    }
-
-    function jfStartQc() {
-        var addr = jfp.addr, info = jfp.info, run = ++jfp.qcRun;
-        jfSetMsg('Asking Jellyfin for a code...', false);
-        jfRender();
-        jfQcInitiate(addr).then(function (r) {
-            if (run !== jfp.qcRun) { return; }
-            jfp.view = 'qc';
-            jfp.code = String((r && r.Code) || '');
-            jfp.secret = (r && r.Secret) || '';
-            jfp.items = [
-                { type: 'row', label: 'Sign in with a password instead', act: jfShowPassword },
-                { type: 'row', label: 'Change server', act: function () { jfp.qcRun++; jfShowConnect(false); jfp.row = 0; jfRender(); } },
-                { type: 'row', label: 'Cancel', act: function () { jfShowConnect(false); } }
-            ];
-            jfp.row = 2;
-            jfSetMsg('Waiting for approval. The code works for a few minutes.', false);
-            jfRender();
-            var until = Date.now() + 10 * 60000;
-            (function poll() {
-                jfp.qcTimer = setTimeout(function () {
-                    if (run !== jfp.qcRun) { return; }
-                    if (Date.now() > until) { jfQcFailed('The code expired. Start Quick Connect again.'); return; }
-                    jfQcCheck(addr, jfp.secret).then(function (st) {
-                        if (run !== jfp.qcRun) { return; }
-                        if (!st || !st.Authenticated) { poll(); return; }
-                        jfSetMsg('Approved, signing in...', false);
-                        jfRender();
-                        jfQcFinish(addr, info, jfp.secret).then(function () {
-                            if (run === jfp.qcRun) { jfSignedInNow(); }
-                        }, function (e) { if (run === jfp.qcRun) { jfQcFailed('Signing in failed: ' + e.message); } });
-                    }, function (e) {
-                        if (run !== jfp.qcRun) { return; }
-                        if (e.status === 404 || e.status === 401) { jfQcFailed('The code expired. Start Quick Connect again.'); } else { poll(); }
-                    });
-                }, 2000);
-            }());
-        }, function (e) {
-            if (run !== jfp.qcRun) { return; }
-            jfSetMsg('Quick Connect didn\'t start: ' + e.message, true);
-            jfRender();
-        });
-    }
-
-    function jfQcFailed(msg) {
-        jfShowConnect(false);
-        jfSetMsg(msg, true);
-        jfRender();
-    }
-
-    function jfStopQc() {
-        jfp.qcRun++;
-        clearTimeout(jfp.qcTimer);
-        jfp.code = '';
-    }
-
-    function jfShowPassword() {
-        jfStopQc();
-        jfp.view = 'password';
-        jfp.pass = '';
-        jfp.items = [
-            { type: 'input', key: 'user', label: 'Username', value: jfp.user, done: function (v) { jfp.user = v; } },
-            { type: 'input', key: 'pass', label: 'Password', value: '', secret: true, done: function (v) { jfp.pass = v; } },
-            { type: 'row', label: 'Sign in', act: jfPasswordSignIn },
-            { type: 'row', label: 'Back', act: function () { jfShowConnect(false); } }
-        ];
-        jfp.row = 0;
-        jfSetMsg('Sign in to ' + (jfp.info && jfp.info.ServerName ? '"' + jfp.info.ServerName + '"' : jfShortHost(jfp.addr)) + '.', false);
-        jfRender();
-    }
-
-    function jfPasswordSignIn() {
-        if (!jfp.user) { jfSetMsg('Enter your username first.', true); jfp.row = 0; jfRender(); return; }
-        jfSetMsg('Signing in...', false);
-        jfRender();
-        jfAuthByName(jfp.addr, jfp.info, jfp.user, jfp.pass).then(jfSignedInNow, function (e) {
-            jfSetMsg(e.status === 401 ? 'Wrong username or password.' : 'Signing in failed: ' + e.message, true);
-            jfp.row = 1;
-            jfRender();
-        });
-    }
-
-    function jfSignedInNow() {
-        jfp.pass = '';
-        jfShowAccount();
-        jfSetMsg('Signed in as ' + jf.userName + '.', false);
-        jfRender();
-        renderSettings();
-        jfOnSessionChange();
-    }
-
-    function jfShowAccount() {
-        jfStopQc();
-        jfp.view = 'account';
-        var c = jfDetectCaps();
-        jfp.items = [
-            { type: 'info', label: 'Server', value: jfShortHost(jf.url) + (jf.version ? ' · Jellyfin ' + jf.version : '') + ' · signed in as ' + jf.userName },
-            { type: 'info', label: 'Library page', value: (screenOn(P_LIB) ? 'Shown' : 'Hidden') + ' · Settings > Screens to change' },
-            { type: 'option', key: 'jfConvert', label: 'Server conversion', options: JF_CONVERT },
-            { type: 'option', key: 'jfMaxRes', label: 'Highest resolution',
-              options: [['auto', 'Auto (this TV: ' + (c.uhd ? '4K' : '1080p') + ')'], ['2160', '4K (2160p)'], ['1080', '1080p'], ['720', '720p']] },
-            { type: 'info', label: 'Audio and subtitle languages', value: jfLanguages() },
-            { type: 'caps' },
-            { type: 'row', label: 'Change server', act: function () { jfp.addr = jf.url; jfp.info = null; jfShowConnect(true); } },
-            { type: 'row', label: 'Sign out', act: jfSignOut },
-            { type: 'row', label: 'Close', act: jfClose }
-        ];
-        jfp.row = 2;                           // Server conversion
-        jfSetMsg('', false);
-        jfRender();
-        if (!jf.userCfg) {
-            jfVerify().then(function () {
-                if (jfp.view === 'account') { jfp.items[4].value = jfLanguages(); jfRender(); }
-            }, function (e) {
-                if (jfp.view !== 'account') { return; }
-                if (!jfSignedIn()) { jfShowConnect(true); jfSetMsg('Jellyfin ended this session. Sign in again.', true); jfRender(); }
-                else { jfSetMsg('Jellyfin isn\'t answering right now (' + e.message + ').', true); jfRender(); }
-            });
-        }
-    }
-
-    function jfLanguages() {
-        var u = jf.userCfg;
-        if (!u) { return 'Loading from your Jellyfin profile...'; }
-        var a = u.AudioLanguagePreference || 'default', s = u.SubtitleMode === 'None' ? 'off'
-            : (u.SubtitleLanguagePreference || 'default') + (u.SubtitleMode && u.SubtitleMode !== 'Default' ? ' (' + u.SubtitleMode.toLowerCase() + ')' : '');
-        return 'From your Jellyfin profile: audio ' + a + ', subtitles ' + s;
-    }
-
-    function jfSignOut() {
-        jfLogout().then(function () {
-            toast('Signed out of Jellyfin', 3000);
-            jfp.addr = jf.url || jfp.addr;
-            jfShowConnect(true);
-            renderSettings();
-            jfOnSessionChange();
-        });
-    }
-
-    // Hook for the Library page (Phase 2): the session appeared or went away.
-    function jfOnSessionChange() {
-        lib.loadedAt = 0;
-        lib.all = []; lib.cw = []; lib.ra = []; lib.total = -1; lib.pages = {}; lib.detail = null;
-        lib.gen++;
-        libPagesUpdate();
-    }
-
-    // ---------------------------------------------------- rendering
-
-    function jfSetMsg(msg, err) { jfp.msg = msg; jfp.err = !!err; }
-
-    function jfCapsHtml() {
-        var c = jfDetectCaps(), list = [['4K panel', c.uhd], ['H.264', c.h264], ['HEVC', c.hevc], ['VP9', c.vp9], ['AV1', c.av1],
-            ['HDR10', c.hdr], ['AAC', c.aac], ['AC3', c.ac3], ['E-AC3', c.eac3], ['DTS', c.dts], ['TrueHD', c.truehd],
-            ['FLAC', c.flac], ['MKV', c.mkv], ['MP4', c.mp4]], html = '<div class="jfcaps">', noA = [], noV = [];
-        each(list, function (x) { html += '<span class="cap' + (x[1] ? '' : ' no') + '">' + x[0] + '</span>'; });
-        each([['DTS', c.dts], ['TrueHD', c.truehd]], function (x) { if (!x[1]) { noA.push(x[0]); } });
-        each([['AV1', c.av1], ['VP9', c.vp9], ['HEVC', c.hevc]], function (x) { if (!x[1]) { noV.push(x[0]); } });
-        html += '</div><div class="jfnote">Anything this TV can\'t play is converted on the server' +
-            (noA.length ? ': ' + noA.join(' and ') + ' audio only (light)' : '') +
-            (noV.length ? (noA.length ? ', ' : ': ') + noV.join(', ') + ' video needs <b>Audio and video</b> conversion' : '') + '.' +
-            (c.model || c.platform ? ' ' + esc([c.model ? 'Samsung ' + c.model : '', c.platform].join(', ').replace(/^, |, $/g, '')) + '.' : '') + '</div>';
-        return html;
-    }
-
-    function jfRender() {
-        var titles = { connect: 'Connect to Jellyfin', qc: 'Quick Connect', password: 'Sign in to Jellyfin', account: 'Jellyfin' };
-        var html = '<h2>' + JF_LOGO + titles[jfp.view] + '</h2>';
-        if (jfp.msg) { html += '<p class="jfmsg' + (jfp.err ? ' err' : '') + '">' + esc(jfp.msg) + '</p>'; }
-        if (jfp.view === 'qc') {
-            html += '<ol class="jfsteps"><li>Open Jellyfin on your phone or computer</li><li>Go to your profile, then <b>Quick Connect</b></li>' +
-                '<li>Enter this code:</li></ol><div class="jfcode">';
-            each(jfp.code.split(''), function (d, i) { html += (i === 3 && jfp.code.length === 6 ? '<span class="gap"></span>' : '') + '<span>' + esc(d) + '</span>'; });
-            html += '</div>';
-        }
-        html += '<ul id="jfRows">';
-        each(jfp.items, function (it, i) {
-            var f = i === jfp.row ? ' focused' : '';
-            if (it.type === 'caps') { html += '<li class="jfsec">This TV can play (detected)</li><li class="jfcapsrow">' + jfCapsHtml() + '</li>'; return; }
-            if (it.type === 'input') {
-                html += '<li class="jfin' + f + '"><span class="label">' + esc(it.label) + '</span><input id="jfIn' + i + '" type="' +
-                    (it.secret ? 'password' : 'text') + '" autocomplete="off" spellcheck="false" placeholder="' + esc(it.hint || '') + '"></li>';
-                return;
-            }
-            var val = it.type === 'option' ? jfOptLabel(it) : (it.value || '');
-            html += '<li class="' + it.type + (it.off ? ' off' : '') + f + '"><span class="label">' + esc(it.label) + '</span>' +
-                '<span class="value' + (it.type === 'option' ? ' opt' : '') + '">' + esc(val) + '</span></li>';
-        });
-        html += '</ul><p class="hint">' + (jfp.view === 'account' ? 'Up / Down to choose &middot; Left / Right to change &middot; Back to close'
-            : 'Up / Down to choose &middot; OK to type or select &middot; Back to go back') + '</p>';
-        $('jfPanel').innerHTML = html;
-        each(jfp.items, function (it, i) {
-            var input = $('jfIn' + i);
-            if (input) { input.value = it.secret ? (jfp.pass ? jfp.pass : '') : (it.value || ''); }
-        });
-    }
-
-    function jfOptLabel(it) {
-        for (var i = 0; i < it.options.length; i++) { if (it.options[i][0] === cfg[it.key]) { return it.options[i][1]; } }
-        return it.options[0][1];
-    }
-
-    function jfFocusable(i) { var it = jfp.items[i]; return it && it.type !== 'info' && it.type !== 'caps' && !it.off; }
-
-    function jfMove(dir) {
-        var i = jfp.row;
-        do { i += dir; } while (i >= 0 && i < jfp.items.length && !jfFocusable(i));
-        if (i >= 0 && i < jfp.items.length) { jfp.row = i; jfRender(); }
-    }
-
-    function jfChange(dir) {
-        var it = jfp.items[jfp.row];
-        if (!it || it.type !== 'option') { return; }
-        var idx = 0, n = it.options.length;
-        for (var i = 0; i < n; i++) { if (it.options[i][0] === cfg[it.key]) { idx = i; } }
-        cfg[it.key] = it.options[(idx + dir + n) % n][0];
-        save(it.key);
-        if (it.key === 'jfLibrary') { libPagesUpdate(); }
-        if (it.key === 'jfConvert' || it.key === 'jfMaxRes') { lib.loadedAt = 0; }
-        jfRender();
-    }
-
-    function jfActivate() {
-        var it = jfp.items[jfp.row];
-        if (!it || it.off) { return; }
-        if (it.type === 'option') { jfChange(1); return; }
-        if (it.type === 'input') {
-            var input = $('jfIn' + jfp.row);
-            jfp.input = jfp.row;
-            mode = 'jfinput';
-            setTimeout(function () { input.focus(); }, 50);
-            return;
-        }
-        if (it.act) { it.act(); }
-    }
-
-    // The TV keyboard closes with Done (saves) or Cancel; OK also saves.
-    function jfInputDone(saveIt) {
-        var i = jfp.input, it = jfp.items[i], input = $('jfIn' + i);
-        jfBlurInput();
-        mode = 'jf';
-        if (!it) { return; }
-        if (saveIt && input) {
-            if (it.secret) { jfp.pass = input.value; } else { it.value = input.value; }
-            if (it.done) { it.done(input.value); }
-            if (jfp.view === 'password') { jfMove(1); return; }
-        }
-        jfRender();
-    }
-
-    function jfBlurInput() {
-        if (jfp.input === null) { return; }
-        var input = $('jfIn' + jfp.input);
-        if (input) { input.blur(); }
-        jfp.input = null;
-    }
-
-    function jfBack() {
-        if (jfp.view === 'qc' || jfp.view === 'password') { jfShowConnect(false); return; }
-        jfClose();
-    }
-
-    function onJfKey(k) {
-        if (k === KEY.UP) { jfMove(-1); }
-        else if (k === KEY.DOWN) { jfMove(1); }
-        else if (k === KEY.LEFT) { jfChange(-1); }
-        else if (k === KEY.RIGHT) { jfChange(1); }
-        else if (k === KEY.ENTER) { jfActivate(); }
-        else if (isBack(k)) { jfBack(); }
-        else { return false; }
-        return true;
-    }
-
-    function jfStatus() {
-        if (!jfSignedIn()) { return jf.state === 'revoked' ? 'signed out by the server' : 'not connected'; }
-        return jf.userName + ' on ' + jfShortHost(jf.url) + (jf.version ? ' (Jellyfin ' + jf.version + ')' : '') +
-            (jf.state === 'unreachable' ? ', not answering' : '') + ' · conversion: ' + cfg.jfConvert;
-    }
-
-    // For checking from a browser console or the tests; the token itself stays inside.
-    window.HavenJF = {
-        caps: jfDetectCaps, profile: jfDeviceProfile, normalize: jfNormalize, defaultUrl: jfDefaultUrl,
-        session: function () { return { url: jf.url, userId: jf.userId, userName: jf.userName, state: jf.state, signedIn: jfSignedIn() }; },
-        views: jfViews, items: jfItems, resume: jfResume, latest: jfLatest, item: jfItem, similar: jfSimilar, image: jfImage,
-        seasons: jfSeasons, episodes: jfEpisodes, nextUp: jfNextUp, episodeAfter: jfEpisodeAfter,
-        playbackInfo: jfPlaybackInfo, resolve: jfResolve, report: jfReport,
-        play: function (id, opts) { return jfPlaybackInfo(id, opts).then(function (info) { return jfResolve(id, info); }); },
-        player: function () {
-            return { open: mode === 'video', started: vp.started, paused: vp.paused, pos: vp.pos, dur: vp.dur, seek: vp.seek,
-                     method: vp.ctx ? vp.ctx.method : null, url: null, audio: vp.audio, sub: vp.sub, burn: vp.burn,
-                     subs: vp.subs ? vp.subs.length : 0, engine: vp.engine ? vp.engine.name : null, osd: vp.osd };
-        },
-        vtt: function (t) { return vpParseVtt(t); },
-        detail: function (id) { return jfItem(id).then(function (it) { if (page === P_LIB) { libOpenDetail(it); } return !!lib.detail; }); }
-    };
-
     // ------------------------------------------------------------------ seasonal effects
     //
     // Weather and holiday effects: snow, rain, storms, fog, stars, golden hour, autumn leaves,
     // Halloween, Valentine's, St. Patrick's, spring blossoms, fireworks, birthdays.
     //
     // Every particle is a small element drawn once and moved only by CSS keyframes (transform and
-    // opacity). The TV's compositor animates those by itself, so the effect keeps running evenly while
+    // opacity). The screen's compositor animates those by itself, so the effect keeps running evenly while
     // the page's JavaScript is busy, and each particle costs only a few pixels. No canvas, no blur
     // filters, no JavaScript animation loop. Keyframes are generated for the effect in use only.
     // Everything sits over the wallpaper and behind the cards, and is switched off on the Cameras page,
@@ -1595,7 +754,7 @@
         }
     }
 
-    // ---------------------------------------------------- frame-rate counter (testing on the TV)
+    // ---------------------------------------------------- frame-rate counter (testing on the screen)
 
     function startFps() {
         var el = $('fps'), f = { n: 0, t0: 0, hist: [] };
@@ -1734,7 +893,7 @@
 
     function saverTry() {
         saver.timer = null;
-        if (mode === 'dock' && !trk.open && !document.hidden && cfg.saver && cfg.interval) { saverShow(true); }
+        if (mode === 'dock' && !document.hidden && cfg.saver && cfg.interval) { saverShow(true); }
         else { saverArm(); }                    // busy (Settings, a film, a camera): wait another round
     }
 
@@ -1755,7 +914,7 @@
     // ------------------------------------------------------------------ online photos
     //
     // Pexels when a key is set (Settings > Online photos), Wikimedia Commons featured pictures
-    // without one. The TV asks for a list of photos (links and credits only, kept in memory), then
+    // without one. The screen asks for a list of photos (links and credits only, kept in memory), then
     // downloads one photo per wallpaper change at screen size. Nothing is stored: the list lives in
     // memory and the photo that fades out is dropped. With "seasons and effects" the photos follow
     // whatever Seasonal effects would show now (or a preview of one), else the time of year.
@@ -1791,7 +950,7 @@
 
     function onlineOn() { return cfg.source.indexOf('online') === 0; }
 
-    // The Pexels key: typed on the TV, or kept in Home Assistant as a Text helper (Settings >
+    // The Pexels key: typed on the screen, or kept in Home Assistant as a Text helper (Settings >
     // Helpers, entity input_text.haven_pexels_key) so nobody has to type it with the remote. The
     // one from Home Assistant is read over the widgets' connection and only held in memory.
     var HA_PEXELS = 'input_text.haven_pexels_key';
@@ -1928,7 +1087,7 @@
         return list;
     }
 
-    // One request fills the list for a while (up to 40 photos), so the TV asks rarely. Pexels
+    // One request fills the list for a while (up to 40 photos), so the screen asks rarely. Pexels
     // answers a search in a fixed order, so Haven starts on a random page (1 to 10 until it knows
     // how many pages there are, then any of the first 50) and shuffles what comes back: a restart
     // doesn't replay the same photos. A random page past the end comes back empty but says how many
@@ -2039,7 +1198,7 @@
     //
     // One WebSocket to Home Assistant. Discovery (states, areas, energy prefs) runs once per
     // launch; after that HA pushes changes only for the entities on screen
-    // (subscribe_entities with entity_ids), so the TV does almost no work.
+    // (subscribe_entities with entity_ids), so the screen does almost no work.
 
     var BUTTON_DOMAINS = { light: 1, 'switch': 1, input_boolean: 1, fan: 1, scene: 1, script: 1, button: 1, input_button: 1 };
 
@@ -2056,7 +1215,7 @@
     var SENSOR_DOMAINS = { sensor: 1, binary_sensor: 1, weather: 1, climate: 1 };
     // Camera names often end in the stream they are: drop that on the tile.
     var CAMERA_SUFFIX = /[\s\-:_]*(live ?view|live|stream|fluent|clear|sub ?stream|main ?stream|sd|hd|low|high)$/i;
-    var CAMERA_SUBSTREAM = /fluent|sub|\bsd\b|_sd|low|live ?view|minor/i;   // light streams suit the TV best
+    var CAMERA_SUBSTREAM = /fluent|sub|\bsd\b|_sd|low|live ?view|minor/i;   // light streams suit the screen best
     var CAMERA_MAINSTREAM = /clear|main|\bhd\b|_hd|high|major/i;
     var NOT_ROOM_TEMP = /cpu|processor|battery|chip|soc|core|disk|nvme|ssd|gpu|board|system|device temp|internal/i;
     var SOLAR = /solar|\bpv\b|pv_|inverter|photovolt|zonne|yield/i;
@@ -2149,9 +1308,21 @@
     function haConnect() {
         clearTimeout(ha.retryTimer);
         var info = H.ha();
-        if (!info.token) { ha.status = 'no token in shell-config.js'; renderWidgets(); return; }
+        if (!info.token) { ha.status = 'not signed in'; renderWidgets(); return; }
         if (!info.url) { ha.status = 'no Home Assistant address'; renderWidgets(); return; }
-        if (ha.ws || ha.authFailed) { return; }
+        if (ha.ws || ha.authFailed || ha.tokenWait) { return; }
+        if (H.freshToken && !ha.tokenReady) {
+            // a signed-in fridge renews its 30-minute access token first
+            ha.tokenWait = true;
+            H.freshToken(function (tok, why) {
+                ha.tokenWait = false;
+                if (!tok) { ha.status = why || 'not signed in'; renderWidgets(); return; }
+                ha.tokenReady = true;
+                haConnect();
+            });
+            return;
+        }
+        ha.tokenReady = false;
         var ws;
         try {
             ws = new WebSocket(info.url.replace(/^http/i, 'ws') + '/api/websocket');
@@ -2204,6 +1375,7 @@
         if (msg.type === 'auth_required') {
             ha.ws.send(JSON.stringify({ type: 'auth', access_token: H.ha().token }));
         } else if (msg.type === 'auth_ok') {
+            ha.refreshTried = false;
             ha.connected = true;
             ha.retryMs = 2000;
             ha.status = 'connected';
@@ -2211,8 +1383,17 @@
             musOnConnect();
             if (pos(P_MED) >= 0 && (page === P_MED || !med.loadedAt)) { medLoad(true); }
         } else if (msg.type === 'auth_invalid') {
+            if (H.ha().signedIn && !ha.refreshTried) {
+                // an access token can end early (Home Assistant restarted): renew it once
+                ha.refreshTried = true;
+                var old = ha.ws;
+                ha.ws = null;
+                try { old.close(); } catch (e) { /* closing anyway */ }
+                H.freshToken(function () { haConnect(); }, true);
+                return;
+            }
             ha.authFailed = true;
-            ha.status = 'token rejected, check haToken in shell-config.js';
+            ha.status = H.ha().signedIn ? 'sign-in rejected, sign in again in Settings' : 'token rejected';
             try { ha.ws.close(); } catch (e) { /* closing anyway */ }
             renderWidgets();
         } else if (msg.type === 'event' && msg.id === ha.subId) {
@@ -2455,7 +1636,7 @@
         var st = ha.states[eid];
         var name = (st && st.attributes && st.attributes.friendly_name) || cap(eid.split('.')[1].replace(/_/g, ' '));
         var area = areaOf(eid);
-        // the default name of HA's weather integrations says nothing on a TV
+        // the default name of HA's weather integrations says nothing on a screen
         if (domainOf(eid) === 'weather' && /^(forecast\b.*|home|weather)$/i.test(name)) { return 'Outside'; }
         if (domainOf(eid) === 'camera') { return name.replace(CAMERA_SUFFIX, '') || area || name; }
         if (area && name.toLowerCase().indexOf(area.toLowerCase()) === 0) {
@@ -2491,22 +1672,22 @@
 
     // ================================================================== pages
     //
-    // Three pages side by side that slide: Home (sensor cards + app dock), Controls (lights
+    // Three pages side by side that slide: Home (clock and sensor cards), Controls (lights
     // and switches as tiles, grouped by room) and Cameras (stills in a grid that adapts to
     // how many there are). Right on the last item, Left on the first, or OK on the round
     // arrows at the screen edges, slides to the next page.
 
     // A page's number is its identity (and its place in #pages); ORDER is what's shown, left to right
     // (Settings > Screens). Home is always there and always first.
-    var PAGE_NAMES = ['Home', 'Controls', 'Weather', 'Cameras', 'Library', 'Music', 'Energy', 'Media'];
-    var PAGE_KEYS = ['home', 'controls', 'weather', 'cameras', 'library', 'music', 'energy', 'media'];
+    var PAGE_NAMES = ['Home', 'Controls', 'Weather', 'Cameras', 'Music', 'Energy', 'Media'];
+    var PAGE_KEYS = ['home', 'controls', 'weather', 'cameras', 'music', 'energy', 'media'];
     var P_HOME = 0, P_CTL = 1, P_WX = 2, P_CAM = 3;
     var ORDER = [0, 1, 2, 3];
     var tabFocus = null;      // the toolbar at the top has the focus: 0 = the gear, 1.. = ORDER[n - 1]
     var tabsSig = '';
     var page = 0;
-    var sel = ['dock', null, null, null, null, null, null, null];   // focus per page: 'dock', 'edge:l', 'edge:r', 'eid:<id>', 'cam:<id>', 'day:<n>', 'lib', 'mus', 'med'
-    var selBeforeEdge = [null, null, null, null, null, null, null, null];
+    var sel = ['none', null, null, null, null, null, null];   // focus per page: 'none', 'edge:l', 'edge:r', 'eid:<id>', 'cam:<id>', 'day:<n>', 'mus', 'med'
+    var selBeforeEdge = [null, null, null, null, null, null, null];
     var pageTimer = null;
 
     function pos(p) { return ORDER.indexOf(p); }
@@ -2525,9 +1706,9 @@
 
     function screenOn(p) { return (cfg.screensOff || []).indexOf(PAGE_KEYS[p]) < 0; }
 
-    // A screen that's ticked and can show now (Library needs a Jellyfin sign-in).
+    // A screen that's ticked and can show now (Energy needs an Energy dashboard).
     function screenShows(p, off) {
-        return (off || cfg.screensOff || []).indexOf(PAGE_KEYS[p]) < 0 && (p !== P_LIB || jfSignedIn()) && (p !== P_EN || en.known);
+        return (off || cfg.screensOff || []).indexOf(PAGE_KEYS[p]) < 0 && (p !== P_EN || en.known);
     }
 
     function computeOrder() {
@@ -2535,6 +1716,8 @@
         each(screensList(), function (p) { if (screenShows(p)) { o.push(p); } });
         return o.length ? o : [P_HOME];       // never nothing: Home, if every screen that's ticked can't show
     }
+
+    var PAGE_W = 1080;      // the stage's width: one page
 
     // The first screen: where Haven opens and where Back leads.
     function startPage() { return ORDER[0]; }
@@ -2545,7 +1728,7 @@
         each(document.querySelectorAll('#pages .page'), function (el, i) {
             var at = pos(i);
             el.style.display = at < 0 ? 'none' : '';
-            if (at >= 0) { el.style.left = (at * 1920) + 'px'; }
+            if (at >= 0) { el.style.left = (at * PAGE_W) + 'px'; }
             el.style.visibility = i === page ? 'visible' : 'hidden';
         });
         if (pos(page) < 0) {
@@ -2553,7 +1736,7 @@
             if (tabFocus !== null) { tabFocus = 1; }
             showPage(startPage());
         } else {
-            $('pages').style.transform = 'translate3d(' + (-1920 * pos(page)) + 'px,0,0)';
+            $('pages').style.transform = 'translate3d(' + (-PAGE_W * pos(page)) + 'px,0,0)';
             if (tabFocus !== null) { tabFocus = Math.min(tabFocus, ORDER.length); }
         }
         renderChrome();
@@ -2567,13 +1750,11 @@
         var s = sel[p];
         if (!s || s.indexOf('edge:') === 0 || (p > 0 && !itemByKey(p, s))) {
             var items = itemsOf(p);
-            sel[p] = p === 0 ? 'dock'
+            sel[p] = p === 0 ? 'none'
                 : (items.length ? items[0].key : 'edge:' + (hasSide(p, dir > 0 ? 'r' : 'l') ? (dir > 0 ? 'r' : 'l') : (dir > 0 ? 'l' : 'r')));
         }
-        if (p === 0 && dir < 0 && sel[0] === 'dock') { focus = tiles.length - 1; }   // back from Controls: the dock's last tile
-        if (p === 0 && dir > 0 && sel[0] === 'dock' && pos(p) > 0) { focus = 0; }    // from a screen before Home: the first tile
         each(document.querySelectorAll('#pages .page'), function (el) { el.style.visibility = 'visible'; });
-        $('pages').style.transform = 'translate3d(' + (-1920 * pos(p)) + 'px,0,0)';
+        $('pages').style.transform = 'translate3d(' + (-PAGE_W * pos(p)) + 'px,0,0)';
         clearTimeout(pageTimer);
         pageTimer = setTimeout(function () {       // only the visible page stays drawn
             each(document.querySelectorAll('#pages .page'), function (el, i) { el.style.visibility = i === page ? 'visible' : 'hidden'; });
@@ -2582,7 +1763,6 @@
         renderWidgets();
         refreshCamStills();
         updateFx();
-        if (p === P_LIB) { libLoad(false); }
         if (p === P_MUS) { musLoad(false); }
         if (p === P_MED) { medLoad(false); }
         if (p === P_EN) { enLoad(false); }
@@ -2626,8 +1806,7 @@
 
     // Can Down / OK from the toolbar land on something on this page?
     function pageCanFocus(p) {
-        if (p === P_HOME) { return dockApps().length > 0 || sensorsFocusable(); }
-        if (p === P_LIB) { return !!lib.loadedAt; }
+        if (p === P_HOME) { return sensorsFocusable(); }
         if (p === P_MUS) { return musHasFocus(); }
         if (p === P_MED) { return medHasFocus(); }
         return itemsOf(p).length > 0;
@@ -2638,10 +1817,7 @@
         if (!pageCanFocus(p)) { return; }
         tabFocus = null;
         if (p === P_HOME) {
-            if (sel[0] === 'dock' && !dockApps().length) { sel[0] = 'dock'; senEnter(); return; }
-            if (String(sel[0]).indexOf('sen:') === 0 && !itemByKey(0, sel[0])) { sel[0] = 'dock'; }
-        } else if (p === P_LIB) {
-            sel[p] = 'lib';
+            if (String(sel[0]).indexOf('sen:') !== 0 || !itemByKey(0, sel[0])) { senEnter(); return; }
         } else if (p === P_MUS) {
             sel[p] = 'mus';
         } else if (p === P_MED) {
@@ -2684,7 +1860,6 @@
     // Focusable items of a page, in the page's own coordinates (unaffected by scrolling).
     function itemsOf(p) {
         var out = [];
-        if (p === P_LIB) { return lib.loadedAt ? [{ key: 'lib', el: $('libArea'), x: 0, y: 0, w: 1, h: 1 }] : []; }
         if (p === P_MUS) { return musHasFocus() ? [{ key: 'mus', el: $('musArea'), x: 0, y: 0, w: 1, h: 1 }] : []; }
         if (p === P_MED) { return medHasFocus() ? [{ key: 'med', el: $('medArea'), x: 0, y: 0, w: 1, h: 1 }] : []; }
         var nodes = p === P_CTL ? document.querySelectorAll('#ctlTrack .ctl') : p === P_CAM ? document.querySelectorAll('#camArea .camtile')
@@ -2711,7 +1886,6 @@
         }
         var s = tabFocus === null ? sel[page] : null;   // on the toolbar, nothing on the page shows focus
         renderTabs();
-        renderDock();
         $('edgeL').className = 'edge l' + (hasSide(page, 'l') ? '' : ' off') + (s === 'edge:l' ? ' focused' : '');
         $('edgeR').className = 'edge r' + (hasSide(page, 'r') ? '' : ' off') + (s === 'edge:r' ? ' focused' : '');
         each(document.querySelectorAll('#ctlTrack .ctl'), function (el) { setFocused(el, page === P_CTL && el.getAttribute('data-key') === s); });
@@ -2719,9 +1893,8 @@
         each(document.querySelectorAll('#wxArea .wday'), function (el) { setFocused(el, page === P_WX && el.getAttribute('data-key') === s); });
         each(document.querySelectorAll('#sensors .scard'), function (el) { setFocused(el, page === P_HOME && el.getAttribute('data-key') === s); });
         if (page === P_HOME) { scrollSensors(); }
-        if (page === 1) { scrollControls(); if (s) { maybeDimHint(); } }
+        if (page === 1) { scrollControls(); }
         if (page === P_WX) { wxFollowFocus(); }
-        libApplyFocus();
         musApplyFocus();
         medApplyFocus();
     }
@@ -2761,7 +1934,6 @@
         if (best) { sel[page] = best.key; applyFocus(); }
         else if (dx) { toEdge(dx > 0 ? 'r' : 'l'); }
         else if (dy < 0) { toTabs(); }                                  // top row: up to the toolbar
-        else if (page === P_HOME && dockApps().length) { sel[0] = 'dock'; applyFocus(); }   // sensors: down to the dock
     }
 
     // Keys while the pages are showing (no panel open). Returns false if not used.
@@ -2773,14 +1945,13 @@
             if (k === KEY.ENTER || (right && k === KEY.RIGHT) || (!right && k === KEY.LEFT)) { showPage(neighbor(page, right ? 1 : -1)); }
             else if ((right && k === KEY.LEFT) || (!right && k === KEY.RIGHT)) {
                 sel[page] = selBeforeEdge[page] && (page === 0 || itemByKey(page, selBeforeEdge[page])) ? selBeforeEdge[page]
-                    : (page === 0 ? 'dock' : (itemsOf(page)[0] || {}).key || s);
+                    : (page === 0 ? 'none' : (itemsOf(page)[0] || {}).key || s);
                 applyFocus();
             } else if (isBack(k) && page !== startPage()) { showPage(startPage()); }
             else if (k === KEY.UP) { toTabs(); }
             else if (k !== KEY.DOWN) { return false; }
             return true;
         }
-        if (page === P_LIB) { return onLibKey(k); }
         if (page === P_MUS) { return onMusKey(k); }
         if (page === P_MED) { return onMedKey(k); }
         if (page === 0 && s.indexOf('sen:') === 0) {
@@ -2789,16 +1960,15 @@
             else if (k === KEY.UP) { moveSpatial(0, -1); }
             else if (k === KEY.DOWN) { moveSpatial(0, 1); }
             else if (k === KEY.ENTER) { /* sensor cards only show values */ }
-            else if (isBack(k)) { sel[0] = 'dock'; applyFocus(); }
+            else if (isBack(k)) { sel[0] = 'none'; applyFocus(); }
             else { return false; }
             return true;
         }
         if (page === 0) {
-            if (k === KEY.LEFT) { if (focus > 0) { focus--; renderDock(); } else { toEdge('l'); } }   // a screen before Home, if you moved it
-            else if (k === KEY.RIGHT) { if (focus < tiles.length - 1) { focus++; renderDock(); } else { toEdge('r'); } }
-            else if (k === KEY.UP) { if (sensorsFocusable()) { senEnter(); } else { toTabs(); } }
-            else if (k === KEY.ENTER) { activateTile(tiles[focus]); }
-            else if (isBack(k)) { showPage(startPage()); }     // as the first screen, Back does nothing; Home and Exit still work
+            if (k === KEY.LEFT) { toEdge('l'); }
+            else if (k === KEY.RIGHT) { toEdge('r'); }
+            else if (k === KEY.UP || k === KEY.DOWN) { if (sensorsFocusable()) { senEnter(); } else { toTabs(); } }
+            else if (isBack(k)) { showPage(startPage()); }
             else { return false; }
             return true;
         }
@@ -2808,15 +1978,15 @@
         else if (k === KEY.DOWN) { moveSpatial(0, 1); }
         else if (isBack(k)) { showPage(startPage()); }
         else if (page === 1 && k === KEY.ENTER) { if (s.indexOf('eid:') === 0) { toggleEid(s.slice(4)); } }
-        else if (page === 1 && (k === KEY.CH_UP || k === KEY.PAGE_UP)) { nudgeBrightness(1); }
-        else if (page === 1 && (k === KEY.CH_DOWN || k === KEY.PAGE_DOWN)) { nudgeBrightness(-1); }
+        else if (page === 1 && k === KEY.PAGE_UP) { nudgeBrightness(1); }
+        else if (page === 1 && k === KEY.PAGE_DOWN) { nudgeBrightness(-1); }
         else if (page === P_CAM && k === KEY.ENTER) { if (s.indexOf('cam:') === 0) { openCamera(s.slice(4)); } }
         else { return false; }
         return true;
     }
 
     function emptyHtml(what, where) {
-        var why = !H.ha().token ? 'Add a long-lived access token to shell-config.js (see the README) to use Home Assistant.'
+        var why = !H.ha().token ? esc(signInHint('use it here'))
             : 'Choose ' + what + ' in Settings &gt; Home Assistant widgets. They appear on this page' + where + '.';
         return '<div class="empty">' + why + '</div>';
     }
@@ -2833,67 +2003,61 @@
         renderWeather(stale);
         // arrived (at start-up, say) while the page had nothing to focus, so the focus went to the
         // arrow at the side: its first item, now that it has one
-        if (page !== P_HOME && page !== P_LIB && page !== P_MUS && page !== P_MED && String(sel[page] || '').indexOf('edge:') === 0 && !selBeforeEdge[page]) {
+        if (page !== P_HOME && page !== P_MUS && page !== P_MED && String(sel[page] || '').indexOf('edge:') === 0 && !selBeforeEdge[page]) {
             var first = itemsOf(page)[0];
             if (first) { sel[page] = first.key; unpark(); }
         }
         applyFocus();
-        buildDock();
     }
 
-    // Home: up to 30 sensor cards, six to a row. Without apps in the dock they fill the screen
-    // (five rows, no scrolling); with the dock, three rows show and the rest scroll: Up from the
-    // dock moves into the cards, and a bar at the side shows where you are.
-    var SEN_COLS = 6, SEN_ROW_H = 150, homeHtml = '', senTop = 0;
+    // Home: up to 30 sensor cards, three to a row, as many rows as the page is tall.
+    function signInHint(what) { return 'Sign in to Home Assistant in Settings > Home Assistant sign-in to ' + what + '.'; }
+
+    var SEN_COLS = 3, SEN_ROW_H = 168, homeHtml = '', senTop = 0;
 
     // Sensors are on Home unless Settings > Sensors location puts them on Controls.
     function homeSensors() { return cfg.senLoc === 'controls' ? [] : selectedOf('sensor').slice(0, MAX_SENSORS); }
     function ctlSensors() { return cfg.senLoc === 'controls' ? selectedOf('sensor').slice(0, MAX_SENSORS) : []; }
     function sensorRows() { return Math.ceil(homeSensors().length / SEN_COLS); }
-    function sensorRowsVisible() { return dockApps().length ? 3 : 5; }
+    // Box sizes that change only with the window: measured once, forgotten when it's resized
+    // (layoutChanged), so render loops and swipes don't force a layout each time.
+    var lay = {};
+    function boxH(id, dflt) {
+        if (!lay[id]) { var el = $(id); lay[id] = el ? el.clientHeight : 0; }
+        return lay[id] || dflt;
+    }
+    function layoutChanged() {
+        lay = {};
+        if ($('musTrack')) { musScroll(); }        // the drawn lists hold as many rows as now fit
+        if ($('medTrack')) { medRenderGrid(); }
+    }
+
+    function sensorRowsVisible() { return Math.max(1, Math.floor((boxH('senBox', 600) - 20) / SEN_ROW_H)); }
     function sensorsFocusable() { return !$('senBox').hidden && sensorRows() > sensorRowsVisible(); }
 
     function homeHasFocus() {
         var s = sel[0] || '';
         if (s.indexOf('sen:') === 0) { return sensorsFocusable() && !!itemByKey(0, s); }
-        if (s === 'dock') { return dockApps().length > 0; }
         return s.indexOf('edge:') === 0;
     }
 
-    // Up from the dock: the card above the focused app, in the lowest row that's showing.
+    // Into the sensor cards: the first card of the top row that's showing.
     function senEnter() {
-        var items = itemsOf(0);
+        var items = itemsOf(0), best = null;
         if (!items.length) { toTabs(); return; }
-        var row = Math.min(sensorRows(), senTop + sensorRowsVisible()) - 1, best = null, x = 1e9;
-        var t = tiles[focus], tx = t ? t.getBoundingClientRect().left + t.offsetWidth / 2 - $('sensors').getBoundingClientRect().left : 0;
-        each(items, function (it) {
-            if (Math.round(it.y / SEN_ROW_H) !== row) { return; }
-            var d = Math.abs(it.x + it.w / 2 - tx);
-            if (d < x) { x = d; best = it; }
-        });
-        sel[0] = (best || items[items.length - 1]).key;
+        each(items, function (it) { if (!best && Math.round(it.y / SEN_ROW_H) === senTop) { best = it; } });
+        sel[0] = (best || items[0]).key;
         applyFocus();
     }
 
+    // The cards scroll under the finger; a keyboard's focus is scrolled into view.
     function scrollSensors() {
-        var box = $('senBox'), track = $('sensors'), rows = sensorRows(), vis = sensorRowsVisible(), maxTop = Math.max(0, rows - vis);
-        var s = sel[0] || '', it = s.indexOf('sen:') === 0 && tabFocus === null ? itemByKey(0, s) : null;
-        if (it) {
-            var row = Math.round(it.y / SEN_ROW_H);
-            if (row < senTop) { senTop = row; } else if (row > senTop + vis - 1) { senTop = row - vis + 1; }
-        }
-        senTop = Math.max(0, Math.min(maxTop, senTop));
-        track.style.transform = 'translate3d(0,' + (-senTop * SEN_ROW_H) + 'px,0)';
-        var c = (dockApps().length ? 'withdock' : 'nodock') + (/stale/.test(box.className) ? ' stale' : '') +
-            (senTop > 0 ? ' fade-t' : '') + (senTop < maxTop ? ' fade-b' : '');
+        var box = $('senBox'), s = sel[0] || '', it = s.indexOf('sen:') === 0 && tabFocus === null ? itemByKey(0, s) : null;
+        var c = 'nodock' + (/stale/.test(box.className) ? ' stale' : '');
         if (box.className !== c) { box.className = c; }
-        var bar = $('senBar');
-        bar.className = (maxTop > 0 && !box.hidden ? 'show ' : '') + (dockApps().length ? 'withdock' : 'nodock');
-        if (maxTop > 0) {
-            var h = dockApps().length ? 340 : 732;
-            bar.firstChild.style.height = Math.round(h * vis / rows) + 'px';
-            bar.firstChild.style.transform = 'translate3d(0,' + Math.round(h * senTop / rows) + 'px,0)';
-        }
+        senTop = Math.round(box.scrollTop / SEN_ROW_H);
+        if (!it || !lastKeyWasKey) { return; }
+        keepInView(box, it.y, it.y + it.h + 40);
     }
 
     function renderHome(stale) {
@@ -2911,7 +2075,7 @@
         var box = $('senBox');
         box.hidden = !sensors.length || !anyKnown;
         box.className = box.className.replace(/\s*stale/g, '') + (stale ? ' stale' : '');
-        if (String(sel[0]).indexOf('sen:') === 0 && !sensorsFocusable()) { sel[0] = 'dock'; }
+        if (String(sel[0]).indexOf('sen:') === 0 && !sensorsFocusable()) { sel[0] = 'none'; }
         scrollSensors();
     }
 
@@ -3031,34 +2195,17 @@
     }
 
     // Keeps the focused tile (and its room title) in view; fades the edge where more rows continue.
+    // The area scrolls under the finger; a keyboard's focus is scrolled into view (with its room title).
     function scrollControls() {
-        var box = $('ctlArea'), track = $('ctlTrack');
-        var boxH = box.clientHeight, trackH = track.offsetHeight, y = 0;
-        var it = sel[1] && (sel[1].indexOf('eid:') === 0 || sel[1].indexOf('sen:') === 0) ? itemByKey(1, sel[1]) : null;
-        if (trackH > boxH && it) {
-            var room = it.el.parentNode.parentNode;
-            var top = it.y - room.offsetTop < 80 ? room.offsetTop : it.y;
-            y = Math.round(boxH / 2 - (top + (it.y + it.h - top) / 2));
-            y = Math.max(boxH - trackH, Math.min(0, y));
-        } else if (trackH > boxH) {
-            y = parseInt((track.style.transform.match(/,\s*(-?\d+)px/) || [0, 0])[1], 10) || 0;
-        }
-        track.style.transform = 'translate3d(0,' + y + 'px,0)';
-        var above = y < 0, below = y + trackH > boxH + 1;
-        $('ctlMoreU').className = 'dockMore vmore' + (above ? ' show' : '');
-        $('ctlMoreD').className = 'dockMore vmore' + (below ? ' show' : '');
-        box.className = box.className.replace(/\s*fade-[tb]/g, '') + (above ? ' fade-t' : '') + (below ? ' fade-b' : '');
+        var box = $('ctlArea');
+        var it = tabFocus === null && sel[1] && (sel[1].indexOf('eid:') === 0 || sel[1].indexOf('sen:') === 0) ? itemByKey(1, sel[1]) : null;
+        if (!it || !lastKeyWasKey) { return; }
+        var room = it.el.parentNode.parentNode;
+        keepInView(box, (it.y - room.offsetTop < 80 ? room.offsetTop : it.y) + 16, it.y + it.h + 40);
     }
 
     // One-time tip the first time a dimmable light is focused on Controls.
-    function maybeDimHint() {
-        if (mode !== 'dock' || H.get('dimHintShownCtl', false)) { return; }
-        var s = sel[1];
-        if (s && s.indexOf('eid:') === 0 && isDimmable(s.slice(4))) {
-            H.set('dimHintShownCtl', true);
-            toast('Press CH + / CH - to change the brightness', 4500);
-        }
-    }
+    // Dimming has no touch control yet (Page Up / Page Down on a keyboard), so no hint for now.
 
     // ---------------------------------------------------- weather page
     //
@@ -3259,7 +2406,7 @@
         var now = Date.now() - 3600000, list = [];
         each(wx.hourly || [], function (f) { if (list.length < 24 && new Date(f.datetime).getTime() >= now) { list.push(f); } });
         if (list.length < 4) { return '<div class="wnote">' + (wx.hourlyFailed ? 'This weather service has no hourly forecast.' : 'Loading the hourly forecast...') + '</div>'; }
-        var W = 1620, x0 = 30, step = (W - 60) / (list.length - 1), lo = 1e9, hi = -1e9;
+        var W = 900, x0 = 30, step = (W - 60) / (list.length - 1), lo = 1e9, hi = -1e9;
         each(list, function (f) { lo = Math.min(lo, +f.temperature); hi = Math.max(hi, +f.temperature); });
         var span = Math.max(4, hi - lo);
         function y(t) { return 178 - (t - lo) / span * 84; }
@@ -3323,1060 +2470,57 @@
             (cfg.wxStyle === 'b' ? (wx.hourly ? ' · ' + wx.hourly.length + ' hours' : wx.hourlyFailed ? ' · no hourly forecast' : '') : '');
     }
 
-    // ---------------------------------------------------- Library page (Jellyfin)
+    // ------------------------------------------------------------------ video player
     //
-    // The optional 5th page, only while signed in to Jellyfin (Settings > Jellyfin > Library page).
-    // Rows for Continue watching and Recently added, then All movies as a poster grid with sort
-    // chips. The grid keeps only the rows near the screen in the page (a big library stays light
-    // on the TV's memory) and fetches 60 titles at a time. Posters are requested at exactly the
-    // size drawn. OK opens the details view; playing comes with the player.
-
-    var P_LIB = 4;
-    var LIB_COLS = 7, LIB_CELL_W = 222, LIB_CELL_H = 388, LIB_WIDE_W = 422, LIB_PAGE = 60;
-    var LIB_AREA_H = 870, LIB_STRIP_W = 1770;
-    // 40 px shorter while the music indicator shows in the bottom-left corner (see style.css)
-    function libAreaH() { return document.documentElement.classList.contains('musmini') ? LIB_AREA_H - 40 : LIB_AREA_H; }
-    // The episode strip on a series page: card width, card + gap, and the visible window.
-    // Its cards are wider than the library's posters, so it gets its own numbers.
-    var LIB_EP_CARD_W = 300, LIB_EP_STEP = 322, LIB_EP_VIEW_W = 1740;
-    // A row is its heading plus a card (art + title + subtitle): 42 + 287 wide, 42 + 362 poster.
-    // The extra room over that keeps the subtitle clear of the row's overflow edge, which a
-    // television's own fonts need - on some sets the two text lines are taller than in a browser.
-    var LIB_ROW_H = 351, LIB_ROW_RA_H = 426;
-    var LIB_SORTS = [['name', 'A to Z'], ['added', 'Recently added'], ['year', 'Year'], ['unwatched', 'Unwatched']];
-    var LIB_TYPES = [['all', 'All'], ['movie', 'Movies'], ['series', 'Series']];   // the filter chips at the top
-    var lib = { loadedAt: 0, loading: false, error: '', cw: [], ra: [], all: [], total: -1, sort: 'name', type: 'all', pages: {},
-                row: 0, col: 0, scrollY: 0, stripX: { cw: 0, ra: 0 }, wantX: 0, layout: null, gen: 0, detail: null };
-
-    // Called when the Jellyfin session or Settings > Screens changes: the pages are laid out again,
-    // and a Library that went away forgets what it had loaded.
-    function libPagesUpdate() {
-        var had = pos(P_LIB) >= 0;
-        pagesUpdate();
-        var has = pos(P_LIB) >= 0;
-        if (had && !has) {
-            lib.loadedAt = 0;
-            lib.all = []; lib.cw = []; lib.ra = []; lib.total = -1; lib.pages = {}; lib.detail = null;
-            libRenderDetail();
-        } else if (!had && has) {
-            sel[P_LIB] = null;
-            selBeforeEdge[P_LIB] = null;
-        }
-    }
-
-    // ---------------------------------------------------- data
-
-    // The filter chips decide which item types both the rows and the grid ask for.
-    function libTypeItems() { return lib.type === 'movie' ? 'Movie' : lib.type === 'series' ? 'Series' : 'Movie,Series'; }
-    function libTypeResume() { return lib.type === 'movie' ? 'Movie' : lib.type === 'series' ? 'Episode' : 'Movie,Episode'; }
-    function libHeading() { return lib.type === 'movie' ? 'All movies' : lib.type === 'series' ? 'All series' : 'All titles'; }
-    function libCountNoun(n) {
-        if (lib.type === 'movie') { return n === 1 ? ' movie' : ' movies'; }
-        if (lib.type === 'series') { return ' series'; }
-        return n === 1 ? ' title' : ' titles';
-    }
-    function libTypeIndex() {
-        for (var i = 0; i < LIB_TYPES.length; i++) { if (LIB_TYPES[i][0] === lib.type) { return i; } }
-        return 0;
-    }
-
-    // A filter change throws the loaded pages away and asks again.
-    function libSetType(type) {
-        if (type === lib.type) { return; }
-        lib.type = type;
-        lib.all = []; lib.pages = {}; lib.total = -1; lib.cw = []; lib.ra = [];
-        lib.row = 0; lib.col = libTypeIndex(); lib.scrollY = 0;
-        libRender();                              // the chips answer straight away, the grid fills next
-        libLoad(true);
-        libApplyFocus();
-    }
-
-    function libSortQuery() {
-        var q = { includeItemTypes: libTypeItems(), recursive: true };
-        if (lib.sort === 'added') { q.sortBy = 'DateCreated,SortName'; q.sortOrder = 'Descending'; }
-        else if (lib.sort === 'year') { q.sortBy = 'ProductionYear,SortName'; q.sortOrder = 'Descending'; }
-        else { q.sortBy = 'SortName'; q.sortOrder = 'Ascending'; }
-        if (lib.sort === 'unwatched') { q.filters = 'IsUnplayed'; }
-        return q;
-    }
-
-    function libLoad(force) {
-        if (!jfSignedIn()) { return; }
-        if (!force && lib.loading) { return; }
-        if (!force && lib.loadedAt && Date.now() - lib.loadedAt < 120000) { return; }
-        lib.loading = true;
-        var gen = ++lib.gen;
-        if (!lib.loadedAt) { libRender(); }
-        Promise.all([jfResume(12, libTypeResume()), jfLatest(libTypeItems(), 16), libFetchPage(0, gen)]).then(function (r) {
-            if (gen !== lib.gen) { return; }
-            lib.loading = false;
-            lib.error = '';
-            lib.loadedAt = Date.now();
-            lib.cw = (r[0] && r[0].Items) || [];
-            lib.ra = r[1] || [];
-            libKeepFocus();
-            var arrived = page === P_LIB && String(sel[P_LIB] || '').indexOf('edge:') === 0 && !selBeforeEdge[P_LIB];
-            if (arrived) { sel[P_LIB] = 'lib'; }
-            if (page === P_LIB && tabParked) { unpark(); arrived = true; }
-            libRender();
-            if (arrived) { applyFocus(); }           // the arrow loses its highlight, the first card gets it
-        }, function (e) {
-            if (gen !== lib.gen) { return; }
-            lib.loading = false;
-            lib.error = e.status === 401 ? 'Jellyfin ended this session. Sign in again in Settings > Jellyfin.'
-                : 'Jellyfin isn\'t answering (' + e.message + '). Haven tries again when you come back to this page.';
-            if (e.status === 401) { jfForget(); jf.state = 'revoked'; libPagesUpdate(); return; }
-            libRender();
-        });
-    }
-
-    // One page of 60 titles for the grid, at its offset in the sorted list.
-    function libFetchPage(start, gen) {
-        start = Math.floor(start / LIB_PAGE) * LIB_PAGE;
-        if (lib.pages[start]) { return lib.pages[start]; }
-        var q = libSortQuery();
-        q.startIndex = start;
-        q.limit = LIB_PAGE;
-        var pr = jfItems(q).then(function (res) {
-            if (gen !== lib.gen) { return; }
-            lib.total = (res && res.TotalRecordCount) || 0;
-            each((res && res.Items) || [], function (it, i) { lib.all[start + i] = it; });
-            if (lib.layout) { libRenderGrid(true); }
-        }, function (e) { delete lib.pages[start]; throw e; });
-        lib.pages[start] = pr;
-        return pr;
-    }
-
-    function libSetSort(sortKey) {
-        if (sortKey === lib.sort) { return; }
-        lib.sort = sortKey;
-        lib.all = []; lib.pages = {}; lib.total = -1;
-        var gen = ++lib.gen;
-        libFetchPage(0, gen).then(function () { if (gen === lib.gen) { libRender(); } }, function () { /* shown on the next load */ });
-        libRender();
-    }
-
-    // ---------------------------------------------------- formatting
-
-    function libRuntime(ticks) {
-        var m = Math.round((ticks || 0) / JF_TICKS / 60);
-        return !m ? '' : m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60 ? (m % 60) + 'm' : '');
-    }
-
-    function libLeft(it) {
-        var u = it.UserData || {}, left = (it.RunTimeTicks || 0) - (u.PlaybackPositionTicks || 0);
-        return left > 0 ? libRuntime(left) + ' left' : '';
-    }
-
-    function libPct(it) { var u = it.UserData || {}; return Math.max(0, Math.min(100, u.PlayedPercentage || 0)); }
-
-    // ---------------------------------------------------- layout and rendering
-
-    function libRows() {
-        var rows = [{ k: 'type', n: LIB_TYPES.length }];
-        if (lib.cw.length) { rows.push({ k: 'cw', n: lib.cw.length }); }
-        if (lib.ra.length) { rows.push({ k: 'ra', n: lib.ra.length }); }
-        rows.push({ k: 'chips', n: LIB_SORTS.length });
-        var total = Math.max(0, lib.total);
-        for (var r = 0; r * LIB_COLS < total; r++) { rows.push({ k: 'grid', r: r, n: Math.min(LIB_COLS, total - r * LIB_COLS) }); }
-        return rows;
-    }
-
-    function libComputeLayout() {
-        var y = 0, L = { cw: -1, ra: -1 };
-        L.type = y; y += 96;                        // All / Movies / Series at the top of the page
-        if (lib.cw.length) { L.cw = y; y += LIB_ROW_H + 30; }
-        if (lib.ra.length) { L.ra = y; y += LIB_ROW_RA_H + 30; }
-        L.all = y;
-        L.chips = y + 50;
-        L.grid = y + 128;
-        L.height = L.grid + Math.ceil(Math.max(0, lib.total) / LIB_COLS) * LIB_CELL_H;
-        lib.layout = L;
-        return L;
-    }
-
-    function libCard(it, kind, i) {
-        var img, text;
-        if (kind === 'cw') {
-            img = jfImage(it, { type: it.ImageTags && it.ImageTags.Thumb ? 'Thumb' : 'Backdrop', width: 400, height: 225 }) ||
-                jfImage(it, { width: 400, height: 225 });
-            // an episode shows the series it belongs to, so the row reads like a watch list
-            text = '<div class="nm">' + esc(libCardTitle(it)) + '</div><div class="sub">' + esc(libLeft(it)) + '</div>';
-            return '<div class="lcard wide" data-i="' + i + '"><div class="art" style="' + (img ? 'background-image:url(' + img + ')' : '') + '">' +
-                '<div class="pbar"><b style="width:' + libPct(it) + '%"></b></div></div>' + text + '</div>';
-        }
-        img = jfImage(it, { width: 200, height: 300 });
-        return '<div class="lcard" data-i="' + i + '"><div class="art" style="' + (img ? 'background-image:url(' + img + ')' : '') + '">' +
-            (it.UserData && it.UserData.Played ? '<span class="tick">&#10003;</span>' : '') + (img ? '' : '<span class="noart">' + esc(it.Name || '') + '</span>') +
-            '</div><div class="nm">' + esc(it.Name || '') + '</div><div class="sub">' + esc(libCardSub(it)) + '</div></div>';
-    }
-
-    // "The Apothecary Diaries · S1 E4" for an episode, the plain name for anything else.
-    function libCardTitle(it) {
-        if (!it || !it.SeriesName) { return (it && it.Name) || ''; }
-        var l = libSeriesLabel(it);
-        return it.SeriesName + (l ? ' · ' + l : '');
-    }
-
-    function libCardSub(it) {
-        if (!it) { return ''; }
-        if (it.Type === 'Series') {
-            if (lib.type === 'series') { return it.ProductionYear || ''; }
-            return it.ProductionYear ? it.ProductionYear + ' · Series' : 'Series';
-        }
-        return it.ProductionYear || '';
-    }
-
-    function libRender() {
-        var area = $('libArea');
-        if (!area) { return; }
-        if (!jfSignedIn()) { area.innerHTML = ''; return; }
-        if (!lib.loadedAt) {
-            area.innerHTML = '<div class="empty">' + esc(lib.error || 'Loading your library...') + '</div>';
-            return;
-        }
-        var L = libComputeLayout(), html = '<div id="libTrack">';
-        html += '<div class="lall" id="libType" style="top:' + L.type + 'px"><div class="lchips">';
-        each(LIB_TYPES, function (t, i) { html += '<span class="lchip' + (t[0] === lib.type ? ' on' : '') + '" data-i="' + i + '">' + t[1] + '</span>'; });
-        html += '</div></div>';
-        if (L.cw >= 0) {
-            html += '<div class="lrow" id="libCW" style="top:' + L.cw + 'px;height:' + LIB_ROW_H + 'px"><h3>Continue watching</h3><div class="lstrip">';
-            each(lib.cw, function (it, i) { html += libCard(it, 'cw', i); });
-            html += '</div></div>';
-        }
-        if (L.ra >= 0) {
-            html += '<div class="lrow" id="libRA" style="top:' + L.ra + 'px;height:' + LIB_ROW_RA_H + 'px"><h3>Recently added</h3><div class="lstrip">';
-            each(lib.ra, function (it, i) { html += libCard(it, 'ra', i); });
-            html += '</div></div>';
-        }
-        html += '<div class="lall" id="libAll" style="top:' + L.all + 'px"><h3>' + libHeading() + '<span id="libCount"></span></h3><div class="lchips">';
-        each(LIB_SORTS, function (s, i) { html += '<span class="lchip' + (s[0] === lib.sort ? ' on' : '') + '" data-i="' + i + '">' + s[1] + '</span>'; });
-        html += '</div></div><div id="libGrid" style="top:' + L.grid + 'px"></div></div>';
-        if (lib.error) { html += '<div class="empty">' + esc(lib.error) + '</div>'; }
-        area.innerHTML = html + '<div id="libRail"></div>';
-        libRenderGrid(true);
-        libScroll();
-        if (page === P_LIB) { libApplyFocus(); }
-    }
-
-    // Only the grid rows near the screen exist in the page; others are added and removed as you scroll.
-    function libRenderGrid(force) {
-        var grid = $('libGrid'), L = lib.layout;
-        if (!grid || !L) { return; }
-        var count = $('libCount');
-        if (count) {
-            count.textContent = lib.total < 0 ? '' : lib.total + libCountNoun(lib.total) +
-                (lib.sort === 'name' ? ', A to Z' : lib.sort === 'unwatched' ? ' not watched yet' : '');
-        }
-        if (lib.total === 0) {
-            grid.innerHTML = '<div class="lnone">' + (lib.sort === 'unwatched' ? 'You\'ve watched everything. Nice.' : 'No films or series in your Jellyfin library yet.') + '</div>';
-            return;
-        }
-        var first = Math.max(0, Math.floor((lib.scrollY - L.grid) / LIB_CELL_H) - 1);
-        var last = Math.floor((lib.scrollY + libAreaH() - L.grid) / LIB_CELL_H) + 1;
-        var from = first * LIB_COLS, to = Math.min(Math.max(0, lib.total), (last + 1) * LIB_COLS);
-        var keep = {}, i;
-        each(grid.querySelectorAll('.lcard'), function (el) {
-            var n = +el.getAttribute('data-i');
-            if (n < from || n >= to || (force && !el.getAttribute('data-ok') && lib.all[n])) { grid.removeChild(el); } else { keep[n] = true; }
-        });
-        var html = '';
-        for (i = from; i < to; i++) {
-            if (keep[i]) { continue; }
-            var it = lib.all[i], x = (i % LIB_COLS) * LIB_CELL_W, y = Math.floor(i / LIB_COLS) * LIB_CELL_H;
-            html += it ? libCard(it, 'grid', i).replace('<div class="lcard"', '<div class="lcard" data-ok="1" style="left:' + x + 'px;top:' + y + 'px"')
-                : '<div class="lcard wait" data-i="' + i + '" style="left:' + x + 'px;top:' + y + 'px"><div class="art"></div></div>';
-            if (!it) { libFetchPage(i, lib.gen).then(null, function () { /* retried when scrolled to again */ }); }
-        }
-        if (html) { grid.insertAdjacentHTML('beforeend', html); }
-        if (page === P_LIB) { libApplyFocus(); }
-    }
-
-    function libEl(row, col) {
-        var R = libRows()[row];
-        if (!R) { return null; }
-        if (R.k === 'cw') { return document.querySelectorAll('#libCW .lcard')[col] || null; }
-        if (R.k === 'ra') { return document.querySelectorAll('#libRA .lcard')[col] || null; }
-        if (R.k === 'type') { return document.querySelectorAll('#libType .lchip')[col] || null; }
-        if (R.k === 'chips') { return document.querySelectorAll('#libAll .lchip')[col] || null; }
-        return document.querySelector('#libGrid .lcard[data-i="' + (R.r * LIB_COLS + col) + '"]');
-    }
-
-    function libItemAt(row, col) {
-        var R = libRows()[row];
-        if (!R) { return null; }
-        if (R.k === 'cw') { return lib.cw[col]; }
-        if (R.k === 'ra') { return lib.ra[col]; }
-        if (R.k === 'grid') { return lib.all[R.r * LIB_COLS + col] || null; }
-        return null;
-    }
-
-    function libApplyFocus() {
-        each(document.querySelectorAll('#libArea .focused'), function (el) { setFocused(el, false); });
-        var on = page === P_LIB && sel[P_LIB] === 'lib' && !lib.detail && tabFocus === null;
-        var el = on ? libEl(lib.row, lib.col) : null;
-        if (el) { setFocused(el, true); }
-        if (page === P_LIB && lib.detail) {       // the page arrows would sit on top of the details view
-            $('edgeL').className = 'edge l off';
-            $('edgeR').className = 'edge r off';
-        }
-        libRail();
-    }
-
-    // Keeps the focused row in view, and the focused card inside its strip.
-    function libScroll() {
-        var L = lib.layout, R = libRows()[lib.row];
-        if (!L || !R) { return; }
-        var top, bottom;
-        if (R.k === 'type') { top = L.type; bottom = L.type + 96; }
-        else if (R.k === 'cw') { top = L.cw; bottom = L.cw + LIB_ROW_H; }
-        else if (R.k === 'ra') { top = L.ra; bottom = L.ra + LIB_ROW_RA_H; }
-        else if (R.k === 'chips') { top = L.all; bottom = L.grid + LIB_CELL_H; }
-        else { top = R.r === 0 ? L.all : L.grid + R.r * LIB_CELL_H - 20; bottom = L.grid + (R.r + 1) * LIB_CELL_H; }
-        // a row that isn't fully visible is brought in with its top at the top: no half rows above it
-        if (top < lib.scrollY || bottom > lib.scrollY + libAreaH()) { lib.scrollY = top; }
-        lib.scrollY = Math.max(0, lib.scrollY);
-        var track = $('libTrack');
-        if (track) { track.style.transform = 'translate3d(0,' + (-lib.scrollY) + 'px,0)'; }
-        $('libArea').className = lib.scrollY > 0 ? 'fade-t' : '';
-        each(['cw', 'ra'], function (k) {
-            var strip = document.querySelector('#lib' + k.toUpperCase() + ' .lstrip');
-            if (!strip) { return; }
-            if (R.k === k) {
-                var w = k === 'cw' ? LIB_WIDE_W : LIB_CELL_W, x = lib.col * w;
-                if (x - lib.stripX[k] < 0) { lib.stripX[k] = x; }
-                else if (x + w - lib.stripX[k] > LIB_STRIP_W) { lib.stripX[k] = x + w - LIB_STRIP_W; }
-            }
-            strip.style.transform = 'translate3d(' + (-lib.stripX[k]) + 'px,0,0)';
-        });
-        libRenderGrid(false);
-    }
-
-    // A–Z rail: shows where you are in the alphabet while moving through the grid.
-    function libRail() {
-        var rail = $('libRail');
-        if (!rail) { return; }
-        var R = libRows()[lib.row], it = page === P_LIB && R && R.k === 'grid' ? libItemAt(lib.row, lib.col) : null;
-        if (lib.sort !== 'name' || !R || R.k !== 'grid') { rail.className = ''; return; }
-        var cur = libLetter(it), html = '';
-        each('#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), function (c) { html += '<i' + (c === cur ? ' class="on"' : '') + '>' + c + '</i>'; });
-        rail.innerHTML = html;
-        rail.className = 'show';
-    }
-
-    function libLetter(it) {
-        var c = it ? String(it.SortName || it.Name || '').charAt(0).toUpperCase() : '';
-        return /[A-Z]/.test(c) ? c : c ? '#' : '';
-    }
-
-    // Where the focus goes when the data changes: the same row kind if it still exists.
-    function libKeepFocus() {
-        var rows = libRows();
-        if (lib.row >= rows.length) { lib.row = 0; }
-        lib.col = Math.min(lib.col, Math.max(0, (rows[lib.row] || { n: 1 }).n - 1));
-    }
-
-    // ---------------------------------------------------- keys
-
-    function libScreenX(row, col) {
-        var R = libRows()[row];
-        if (!R) { return 0; }
-        if (R.k === 'cw') { return col * LIB_WIDE_W - lib.stripX.cw + 200; }
-        if (R.k === 'ra') { return col * LIB_CELL_W - lib.stripX.ra + 100; }
-        if (R.k === 'chips' || R.k === 'type') { var el = libEl(row, col); return el ? el.offsetLeft + el.offsetWidth / 2 : 0; }
-        return col * LIB_CELL_W + 100;
-    }
-
-    function libMoveRow(dir) {
-        var rows = libRows(), to = lib.row + dir;
-        if (to < 0) { toTabs(); return; }
-        if (to >= rows.length) { return; }
-        var x = libScreenX(lib.row, lib.col), best = 0, bestD = 1e9;
-        for (var c = 0; c < rows[to].n; c++) {
-            var d = Math.abs(libScreenX(to, c) - x);
-            if (d < bestD) { bestD = d; best = c; }
-        }
-        lib.row = to;
-        lib.col = best;
-        if (rows[to].k === 'chips') {            // entering the chips: land on the current sort
-            for (c = 0; c < LIB_SORTS.length; c++) { if (LIB_SORTS[c][0] === lib.sort) { lib.col = c; } }
-        } else if (rows[to].k === 'type') {      // and on the filter in use
-            lib.col = libTypeIndex();
-        }
-        libScroll();
-        libApplyFocus();
-    }
-
-    function libMoveCol(dir) {
-        var R = libRows()[lib.row];
-        if (!R) { return; }
-        if (dir < 0 && lib.col === 0) { toEdge('l'); libApplyFocus(); return; }
-        if (dir > 0 && lib.col >= R.n - 1) { toEdge('r'); libApplyFocus(); return; }   // a next page, if Library isn't last
-        lib.col += dir;
-        libScroll();
-        libApplyFocus();
-    }
-
-    // CH + / CH -: the next / previous letter when sorted A to Z, otherwise three rows at a time.
-    function libJump(dir) {
-        var rows = libRows(), R = rows[lib.row];
-        if (!R || R.k !== 'grid') {
-            if (dir > 0) { for (var i = lib.row; i < rows.length; i++) { if (rows[i].k === 'grid') { lib.row = i; lib.col = 0; libScroll(); libApplyFocus(); return; } } }
-            return;
-        }
-        if (lib.sort !== 'name') {
-            var firstGrid = rows.length - Math.ceil(lib.total / LIB_COLS);
-            lib.row = Math.max(firstGrid, Math.min(rows.length - 1, lib.row + dir * 3));
-            libKeepFocus(); libScroll(); libApplyFocus();
-            return;
-        }
-        var letters = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ', cur = libLetter(libItemAt(lib.row, lib.col)) || 'A';
-        var idx = letters.indexOf(cur) + dir;
-        if (idx < 0 || idx >= letters.length) { return; }
-        var target = letters.charAt(idx), gen = lib.gen;
-        var q = libSortQuery();
-        q.limit = 0;
-        q.nameLessThan = target === '#' ? '0' : target;
-        jfItems(q).then(function (res) {
-            if (gen !== lib.gen) { return; }
-            var n = Math.min(Math.max(0, lib.total - 1), (res && res.TotalRecordCount) || 0);
-            var firstGridRow = libRows().length - Math.ceil(lib.total / LIB_COLS);
-            lib.row = firstGridRow + Math.floor(n / LIB_COLS);
-            lib.col = n % LIB_COLS;
-            libScroll();
-            libFetchPage(n, gen).then(function () { if (gen === lib.gen) { libRenderGrid(true); libApplyFocus(); } });
-            libApplyFocus();
-        }, function () { /* stay */ });
-    }
-
-    function onLibKey(k) {
-        if (lib.detail) { return onDetailKey(k); }
-        if (!lib.loadedAt) {
-            if (k === KEY.LEFT) { toEdge('l'); return true; }
-            if (k === KEY.RIGHT) { toEdge('r'); return true; }
-            if (k === KEY.UP) { toTabs(); return true; }
-            if (isBack(k)) { showPage(startPage()); return true; }
-            return k === KEY.DOWN || k === KEY.ENTER;
-        }
-        var R = libRows()[lib.row];
-        if (k === KEY.LEFT) { libMoveCol(-1); }
-        else if (k === KEY.RIGHT) { libMoveCol(1); }
-        else if (k === KEY.UP) { libMoveRow(-1); }
-        else if (k === KEY.DOWN) { libMoveRow(1); }
-        else if (k === KEY.CH_UP || k === KEY.PAGE_UP) { libJump(1); }
-        else if (k === KEY.CH_DOWN || k === KEY.PAGE_DOWN) { libJump(-1); }
-        else if (k === KEY.ENTER) {
-            if (R && R.k === 'type') { libSetType(LIB_TYPES[lib.col][0]); }
-            else if (R && R.k === 'chips') { libSetSort(LIB_SORTS[lib.col][0]); }
-            else { var it = libItemAt(lib.row, lib.col); if (it) { libOpenDetail(it); } }
-        } else if (isBack(k)) { showPage(startPage()); }
-        else { return false; }
-        return true;
-    }
-
-    // ---------------------------------------------------- details
-
-    function libStreams(it) {
-        var s = it.MediaSources && it.MediaSources[0], out = { video: null, audio: [], subs: [] };
-        each((s && s.MediaStreams) || [], function (m) {
-            if (m.Type === 'Video' && !out.video) { out.video = m; }
-            else if (m.Type === 'Audio') { out.audio.push(m); }
-            else if (m.Type === 'Subtitle') { out.subs.push(m); }
-        });
-        return out;
-    }
-
-    function libLang(code) {
-        var L = { eng: 'English', dut: 'Dutch', nld: 'Dutch', ger: 'German', deu: 'German', fre: 'French', fra: 'French', spa: 'Spanish',
-                  ita: 'Italian', por: 'Portuguese', jpn: 'Japanese', kor: 'Korean', chi: 'Chinese', zho: 'Chinese', gre: 'Greek', ell: 'Greek',
-                  swe: 'Swedish', dan: 'Danish', nor: 'Norwegian', fin: 'Finnish', pol: 'Polish', rus: 'Russian', tur: 'Turkish' };
-        return L[String(code || '').toLowerCase()] || (code ? String(code).toUpperCase() : '');
-    }
-
-    function libCodec(c) {
-        var n = { hevc: 'HEVC', h264: 'H.264', av1: 'AV1', vp9: 'VP9', mpeg2video: 'MPEG-2', ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', dca: 'DTS',
-                  truehd: 'TrueHD', aac: 'AAC', mp3: 'MP3', flac: 'FLAC', opus: 'Opus' };
-        return n[String(c || '').toLowerCase()] || String(c || '').toUpperCase();
-    }
-
-    function libAudioLabel(a) { return a ? [libLang(a.Language), libCodec(a.Codec), a.Channels ? (a.Channels === 6 ? '5.1' : a.Channels === 8 ? '7.1' : a.Channels + 'ch') : ''].join(' ').replace(/\s+/g, ' ').trim() : ''; }
-    function libSubLabel(s) { return s ? (libLang(s.Language) || s.DisplayTitle || 'Subtitles') + (s.IsForced ? ' (forced)' : '') : 'Off'; }
-
-    // Defaults from the user's Jellyfin profile: preferred audio language, subtitle mode and language.
-    function libDefaultTracks(st) {
-        var u = jf.userCfg || {}, a = 0, s = -1, i;
-        for (i = 0; i < st.audio.length; i++) { if (st.audio[i].IsDefault) { a = i; } }
-        if (u.AudioLanguagePreference) { for (i = 0; i < st.audio.length; i++) { if (st.audio[i].Language === u.AudioLanguagePreference) { a = i; break; } } }
-        var mode = u.SubtitleMode || 'Default';
-        if (mode === 'Always' || mode === 'Smart') {
-            for (i = 0; i < st.subs.length; i++) { if (!u.SubtitleLanguagePreference || st.subs[i].Language === u.SubtitleLanguagePreference) { s = i; break; } }
-        } else if (mode !== 'None') {
-            for (i = 0; i < st.subs.length; i++) { if (st.subs[i].IsForced || st.subs[i].IsDefault) { s = i; break; } }
-        }
-        return { audio: a, sub: s };
-    }
-
-    // "S2 E5"; specials (season 0) show just "E3".
-    function libSeriesLabel(it) {
-        if (!it) { return ''; }
-        var s = it.ParentIndexNumber, e = it.IndexNumber, out = '';
-        if (s !== undefined && s !== null && s > 0) { out += 'S' + s; }
-        if (e !== undefined && e !== null) { out += (out ? ' ' : '') + 'E' + e; }
-        return out;
-    }
-
-    // The episode "Play" lands on: what you were watching, else the next one you haven't seen.
-    function libNextEpisode(d) {
-        if (d.series && d.series.next) { return d.series.next; }
-        var eps = (d.series && d.series.eps) || [], i, u;
-        for (i = 0; i < eps.length; i++) {
-            u = eps[i].UserData || {};
-            if (u.PlaybackPositionTicks > 0 && !u.Played) { return eps[i]; }
-        }
-        for (i = 0; i < eps.length; i++) { if (!(eps[i].UserData || {}).Played) { return eps[i]; } }
-        return eps[0] || null;
-    }
-
-    // 10 minutes or less left of an episode that was actually started.
-    function libAlmostDone(ep) {
-        var u = (ep && ep.UserData) || {};
-        return u.PlaybackPositionTicks > 0 && ep.RunTimeTicks > 0 &&
-            ep.RunTimeTicks - u.PlaybackPositionTicks <= 10 * 60 * JF_TICKS;
-    }
-
-    // Plays one episode straight away; the player negotiates the tracks like it does for a film.
-    function libPlayEpisode(ep) {
-        jfItem(ep.Id).then(function (full) {
-            if (!libStreams(full).video) { toast('This episode has no video this TV can play', 6000); return; }
-            var t = libDefaultTracks(libStreams(full)), u = full.UserData || {};
-            vpOpen(full, { start: (u.PlaybackPositionTicks || 0) / JF_TICKS, audio: t.audio, sub: t.sub });
-        }, function () { toast('Jellyfin did not answer for this episode', 6000); });
-    }
-
-    // A series opens on its episode list: a chip per season, a card per episode.
-    function libOpenSeries(d, keep) {
-        var want = keep && keep.si !== undefined ? keep.si : -1;
-        d.series = { seasons: [], si: Math.max(0, want), eps: [], cache: {}, loading: true, error: '', next: null };
-        libRenderDetail();
-        jfItem(d.item.Id).then(function (full) {
-            if (lib.detail !== d) { return; }
-            d.full = full;
-            libRenderDetail();
-        }, function () { /* the card already carries enough to draw the page */ });
-        var next = jfNextUp(d.item.Id).then(function (r) { return (r && r.Items && r.Items[0]) || null; },
-                                            function () { return null; });    // no Next up: the season rule below decides
-        Promise.all([jfSeasons(d.item.Id), next]).then(function (res) {
-            if (lib.detail !== d) { return; }
-            var seasons = (res[0] && res[0].Items) || [], nx = res[1], i, pick = -1;
-            d.series.seasons = seasons;
-            d.series.next = nx;
-            if (want >= 0) { pick = Math.min(want, seasons.length - 1); }
-            for (i = 0; pick < 0 && nx && i < seasons.length; i++) {
-                if (seasons[i].Id === nx.SeasonId || (nx.SeasonId === undefined && seasons[i].IndexNumber === nx.ParentIndexNumber)) { pick = i; }
-            }
-            for (i = 0; pick < 0 && i < seasons.length; i++) { if (seasons[i].IndexNumber !== 0) { pick = i; } }
-            d.series.si = Math.max(0, pick);
-            libSeriesEps(d);
-        }, function (e) {
-            if (lib.detail !== d) { return; }
-            d.series.loading = false;
-            d.series.error = 'Could not load the episodes (' + e.message + ')';
-            libRenderDetail();
-        });
-    }
-
-    // One season's episodes, fetched once and kept while the details view is open.
-    function libSeriesEps(d) {
-        var s = d.series, season = s.seasons[s.si];
-        s.error = '';
-        if (!season) { s.loading = false; s.eps = []; libRenderDetail(); return; }
-        if (s.cache[season.Id]) { s.loading = false; s.eps = s.cache[season.Id]; libRenderDetail(); return; }
-        s.loading = true;
-        s.eps = [];
-        libRenderDetail();
-        jfEpisodes(d.item.Id, season.Id).then(function (r) {
-            if (lib.detail !== d || s.seasons[s.si] !== season) { return; }
-            s.cache[season.Id] = (r && r.Items) || [];
-            s.loading = false;
-            s.eps = s.cache[season.Id];
-            libRenderDetail();
-        }, function (e) {
-            if (lib.detail !== d || s.seasons[s.si] !== season) { return; }
-            s.loading = false;
-            s.error = 'Jellyfin did not answer (' + e.message + ')';
-            libRenderDetail();
-        });
-    }
-
-    // keep: { audio, sub, full, si } when coming back from the player
-    function libOpenDetail(base, keep) {
-        var d = { item: base, full: (keep && keep.full) || null, similar: [], row: 0, col: 0, audio: 0, sub: -1, play: null, checks: 0,
-                  series: null };
-        if (keep && d.full) { d.audio = keep.audio; d.sub = keep.sub; }
-        lib.detail = d;                          // every callback below checks it's still this details view
-        if (base.Type === 'Series') { libOpenSeries(d, keep); libApplyFocus(); return; }
-        libRenderDetail();
-        jfItem(base.Id).then(function (full) {
-            if (lib.detail !== d) { return; }
-            d.full = full;
-            if (keep) { d.audio = keep.audio; d.sub = keep.sub; }
-            else { var t = libDefaultTracks(libStreams(full)); d.audio = t.audio; d.sub = t.sub; }
-            libRenderDetail();
-            libCheckPlay(d);
-        }, function (e) { if (lib.detail === d) { d.error = e.message; libRenderDetail(); } });
-        jfSimilar(base.Id, 12).then(function (r) {
-            if (lib.detail !== d) { return; }
-            d.similar = (r && r.Items) || [];
-            libRenderDetail();
-        }, function () { /* the row just stays empty */ });
-        // An episode opened on its own (from Continue Watching) still knows what follows it.
-        if (base.Type === 'Episode' && base.SeriesId) {
-            jfEpisodeAfter(base.SeriesId, base.Id).then(function (r) {
-                if (lib.detail !== d) { return; }
-                d.next = (r && r.Items && r.Items[1]) || null;
-                libRenderDetail();
-            }, function () { /* the button just stays off */ });
-        }
-        libApplyFocus();
-    }
-
-    // How this title plays with the chosen tracks (a DTS track or picture subtitles can change it).
-    function libCheckPlay(d) {
-        var st = libStreams(d.full), a = st.audio[d.audio], s = d.sub >= 0 ? st.subs[d.sub] : null, n = ++d.checks;
-        var burn = !!s && !vpIsText(s);
-        d.play = null;
-        libRenderDetail();
-        jfPlaybackInfo(d.full.Id, { audioIndex: a ? a.Index : undefined, subtitleIndex: burn ? s.Index : -1 }).then(function (info) {
-            if (lib.detail !== d || n !== d.checks) { return; }
-            try { d.play = { ok: true, label: jfResolve(d.full.Id, info).label }; }
-            catch (e) { d.play = { ok: false, code: e.code, label: e.code === 'needs-video' ? 'Needs video conversion' : 'Can\'t play here', msg: e.message }; }
-            libRenderDetail();
-        }, function () { if (lib.detail === d && n === d.checks) { d.play = { ok: false, label: 'Check failed' }; libRenderDetail(); } });
-    }
-
-    function libDetailButtons(d) {
-        var it = d.full || d.item, u = it.UserData || {}, b = [];
-        if (d.series) {                          // a series plays an episode, so it offers the next one
-            var next = libNextEpisode(d);
-            if (next) {
-                var nu = next.UserData || {};
-                b.push({ k: 'next', html: '<span class="ic">&#9654;</span>' + (nu.PlaybackPositionTicks > 0 ? 'Resume' : 'Play') +
-                    '<small>' + esc((libSeriesLabel(next) || '') + ' ' + (next.Name || '')) + '</small>' });
-            } else if (d.series.loading) {      // a stand-in, so the focus starts here and stays when Play arrives
-                b.push({ k: 'wait', html: '<span class="ic">&#9654;</span>Play<small>Loading...</small>' });
-            }
-            return b;
-        }
-        if (u.PlaybackPositionTicks > 0) { b.push({ k: 'resume', html: '<span class="ic">&#9654;</span>Resume<small>from ' + libClock(u.PlaybackPositionTicks) + '</small>' }); }
-        // An episode that is nearly over offers the one after it, as a series page does.
-        if (it.Type === 'Episode' && d.next && libAlmostDone(it)) {
-            b.push({ k: 'after', html: '<span class="ic">&#9654;</span>Play next<small>' + esc((libSeriesLabel(d.next) || '') + ' ' + (d.next.Name || '')) + '</small>' });
-        }
-        b.push({ k: 'play', html: u.PlaybackPositionTicks > 0 ? '<span class="ic">&#8634;</span>Play from start' : '<span class="ic">&#9654;</span>Play' });
-        if (d.full) {
-            var st = libStreams(d.full);
-            if (st.audio.length) { b.push({ k: 'audio', html: 'Audio<small>' + esc(libAudioLabel(st.audio[d.audio])) + '</small>' }); }
-            b.push({ k: 'subs', html: 'Subtitles<small>' + esc(d.sub < 0 ? 'Off' : libSubLabel(st.subs[d.sub])) + '</small>' });
-        }
-        return b;
-    }
-
-    // The rows of the details view, top to bottom: buttons, seasons (if more than one), episodes, similar titles.
-    function libDetailRows(d) {
-        var rows = [{ k: 'btn', n: libDetailButtons(d).length }];
-        if (d.series) {
-            if (d.series.seasons.length > 1) { rows.push({ k: 'season', n: d.series.seasons.length }); }
-            rows.push({ k: 'ep', n: d.series.eps.length });
-        }
-        if (!d.series && d.similar.length) { rows.push({ k: 'sim', n: d.similar.length }); }
-        return rows;
-    }
-
-    function libDetailRow(d, kind) {
-        var rows = libDetailRows(d), i;
-        for (i = 0; i < rows.length; i++) { if (rows[i].k === kind) { return i; } }
-        return -1;
-    }
-
-    // Keeps the highlighted row and column on something that exists (a row can be empty while it loads).
-    function libDetailClamp(d) {
-        var rows = libDetailRows(d), guard = 0;
-        if (d.row >= rows.length) { d.row = rows.length - 1; }
-        if (d.row < 0) { d.row = 0; }
-        while (rows[d.row] && rows[d.row].n === 0 && guard++ < rows.length) { d.row = (d.row + 1) % rows.length; }
-        d.col = Math.min(d.col, Math.max(0, (rows[d.row] || { n: 1 }).n - 1));
-    }
-
-    function libClock(ticks) {
-        var s = Math.round((ticks || 0) / JF_TICKS), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
-        return (h ? h + ':' + pad(m) : m) + ':' + pad(x);
-    }
-
-    function libRenderDetail() {
-        var box = $('libDetail'), d = lib.detail;
-        if (!box) { return; }
-        if (!d) { box.className = ''; box.innerHTML = ''; return; }
-        libDetailClamp(d);
-        var rowOf = { btn: libDetailRow(d, 'btn'), season: libDetailRow(d, 'season'), ep: libDetailRow(d, 'ep'), sim: libDetailRow(d, 'sim') };
-        var it = d.full || d.item, u = it.UserData || {}, st = d.full ? libStreams(d.full) : { video: null, audio: [], subs: [] };
-        var back = jfImage(it, { type: 'Backdrop', width: 1920, height: 1080, quality: 80 }) || jfImage(it, { width: 1920, quality: 80 });
-        var meta = [], badges = [], v = st.video;
-        if (it.ProductionYear) { meta.push(esc(it.ProductionYear)); }
-        if (it.RunTimeTicks && !d.series) { meta.push(libRuntime(it.RunTimeTicks)); }
-        if (it.OfficialRating) { meta.push('<span class="rate">' + esc(it.OfficialRating) + '</span>'); }
-        if (it.CommunityRating) { meta.push('<span class="rstar">&#9733; ' + (Math.round(it.CommunityRating * 10) / 10) + '</span>'); }
-        if (it.RunTimeTicks && !d.series) { meta.push('Ends at ' + hhmm(new Date(Date.now() + ((it.RunTimeTicks || 0) - (u.PlaybackPositionTicks || 0)) / JF_TICKS * 1000))); }
-        if (v) {
-            badges.push(v.Width >= 3800 ? '4K' : v.Height >= 1000 || v.Width >= 1900 ? '1080p' : v.Height >= 700 ? '720p' : (v.Height || '?') + 'p');
-            badges.push(libCodec(v.Codec));
-            if (v.VideoRange && v.VideoRange !== 'SDR') { badges.push(esc(v.VideoRangeType || v.VideoRange)); }
-        }
-        if (st.audio.length) { badges.push(esc(libAudioLabel(st.audio[d.audio]).replace(/^\S+ /, ''))); }
-        if (st.subs.length) {
-            var langs = [];
-            each(st.subs, function (s) { var l = libLang(s.Language); if (l && langs.indexOf(l) < 0) { langs.push(l); } });
-            badges.push(esc(langs.slice(0, 3).join(', ') + ' subs'));
-        }
-        var html = '<div class="dback" style="' + (back ? 'background-image:url(' + back + ')' : '') + '"></div><div class="dshade"></div><div class="det">' +
-            '<h1>' + esc(it.Name || '') + '</h1><div class="meta">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div>' +
-            (it.Genres && it.Genres.length ? '<div class="genres">' + esc(it.Genres.slice(0, 4).join(' · ')) + '</div>' : '') +
-            '<div class="ov">' + esc(it.Overview || '') + '</div><div class="badges">';
-        each(badges, function (b) { html += '<span class="badge">' + b + '</span>'; });
-        if (d.play) { html += '<span class="badge ' + (d.play.ok ? 'ok' : 'warn') + '">' + esc(d.play.label) + '</span>'; }
-        else if (d.full && !d.series) { html += '<span class="badge">Checking...</span>'; }
-        html += '</div>';
-        if (d.play && !d.play.ok && d.play.msg) { html += '<div class="dwarn">' + esc(d.play.msg) + '</div>'; }
-        html += '<div class="btns">';
-        each(libDetailButtons(d), function (b, i) { html += '<div class="btn' + (d.row === rowOf.btn && d.col === i ? ' focused' : '') + '">' + b.html + '</div>'; });
-        html += '</div>';
-        if (d.series) {
-            var se = d.series, i2, e2, u2, img2;
-            if (se.seasons.length > 1) {
-                html += '<div class="lchips" style="margin-top:24px">';
-                for (i2 = 0; i2 < se.seasons.length; i2++) {
-                    html += '<span class="lchip' + (i2 === se.si ? ' on' : '') + (d.row === rowOf.season && d.col === i2 ? ' focused' : '') + '">' +
-                        esc(se.seasons[i2].Name || ('Season ' + (se.seasons[i2].IndexNumber === undefined ? i2 + 1 : se.seasons[i2].IndexNumber))) + '</span>';
-                }
-                html += '</div>';
-            }
-            html += '<div class="lrow" style="position:static;left:0;width:' + LIB_EP_VIEW_W + 'px;height:auto;padding-left:0;margin-top:24px;overflow:visible">' +
-                '<h3>' + esc(se.loading ? 'Loading episodes...' : se.error ? se.error :
-                    (se.eps.length ? se.eps.length + (se.eps.length === 1 ? ' episode' : ' episodes') : 'No episodes here yet')) + '</h3>' +
-                // The window that clips and the track that scrolls are two elements: moving the
-                // window itself carried the whole row off screen along with the cards.
-                '<div class="epclip" style="width:' + (LIB_EP_VIEW_W + 24) + 'px;overflow:hidden;padding:12px;margin:-12px 0 0 -12px;box-sizing:border-box">' +
-                '<div class="lstrip" style="width:' + (se.eps.length ? se.eps.length * LIB_EP_STEP - (LIB_EP_STEP - LIB_EP_CARD_W) : 0) + 'px">';
-            for (i2 = 0; i2 < se.eps.length; i2++) {
-                e2 = se.eps[i2];
-                u2 = e2.UserData || {};
-                img2 = jfImage(e2, { type: 'Primary', width: 300, height: 169 }) || jfImage(e2, { type: 'Thumb', width: 300, height: 169 });
-                html += '<div class="lcard' + (d.row === rowOf.ep && d.col === i2 ? ' focused' : '') + '" style="width:300px">' +
-                    '<div class="art" style="width:300px;height:169px;border-radius:14px;overflow:hidden;' + (img2 ? 'background-image:url(' + img2 + ')' : '') + '">' +
-                    (u2.Played ? '<span class="tick">&#10003;</span>' : '') +
-                    (u2.PlaybackPositionTicks > 0 ? '<div class="pbar"><b style="width:' + libPct(e2) + '%"></b></div>' : '') +
-                    (img2 ? '' : '<span class="noart">' + esc(libSeriesLabel(e2)) + '</span>') + '</div>' +
-                    '<div class="nm">' + esc((libSeriesLabel(e2) ? libSeriesLabel(e2) + ' · ' : '') + (e2.Name || '')) + '</div>' +
-                    '<div class="sub">' + esc(libRuntime(e2.RunTimeTicks)) + '</div></div>';
-            }
-            html += '</div></div></div>';
-        }
-        if (u.PlaybackPositionTicks > 0) { html += '<div class="resbar"><b style="width:' + libPct(it) + '%"></b></div>'; }
-        html += '</div>';
-        if (!d.series && d.similar.length) {
-            html += '<div class="dsim"><h3>More like this</h3><div class="lstrip">';
-            each(d.similar, function (s, i) {
-                var img = jfImage(s, { width: 150, height: 225 });
-                html += '<div class="lcard small' + (d.row === rowOf.sim && d.col === i ? ' focused' : '') + '"><div class="art" style="' + (img ? 'background-image:url(' + img + ')' : '') + '"></div></div>';
-            });
-            html += '</div></div>';
-        }
-        if (d.error) { html += '<div class="empty">' + esc(d.error) + '</div>'; }
-        box.innerHTML = html;
-        box.className = 'open';
-        var strip = box.querySelector('.dsim .lstrip');
-        if (strip && d.row === rowOf.sim) { strip.style.transform = 'translate3d(' + (-Math.max(0, d.col - 8) * 172) + 'px,0,0)'; }
-        var eps = box.querySelector('.epclip .lstrip');
-        if (eps && d.series) {
-            // Scroll the track inside the fixed window and stop at the end of the row. The 26px
-            // keeps a focused card's ring clear of the clip edge when the last one is selected.
-            var total = d.series.eps.length * LIB_EP_STEP - (LIB_EP_STEP - LIB_EP_CARD_W);
-            var x = d.row === rowOf.ep ? Math.min(Math.max(0, d.col - 1) * LIB_EP_STEP, Math.max(0, total - LIB_EP_VIEW_W + 26)) : 0;
-            eps.style.transform = 'translate3d(' + (-x) + 'px,0,0)';
-        }
-    }
-
-    function libCloseDetail() {
-        lib.detail = null;
-        libRenderDetail();
-        applyFocus();                            // also brings the page arrows back
-    }
-
-    function onDetailKey(k) {
-        var d = lib.detail, rows = libDetailRows(d), R = rows[d.row] || rows[0];
-        if (k === KEY.LEFT) { if (d.col > 0) { d.col--; } }
-        else if (k === KEY.RIGHT) { if (d.col < R.n - 1) { d.col++; } }
-        else if (k === KEY.DOWN) { if (d.row < rows.length - 1) { d.row++; d.col = 0; } }
-        else if (k === KEY.UP) { if (d.row > 0) { d.row--; d.col = 0; } }
-        else if (isBack(k)) { libCloseDetail(); return true; }
-        else if (k === KEY.ENTER) {
-            if (R.k === 'sim') { libOpenDetail(d.similar[d.col]); return true; }
-            if (R.k === 'season') { d.series.si = d.col; d.series.eps = []; libSeriesEps(d); return true; }
-            if (R.k === 'ep') { if (d.series.eps[d.col]) { libPlayEpisode(d.series.eps[d.col]); } return true; }
-            var b = libDetailButtons(d)[d.col], st = d.full && !d.series ? libStreams(d.full) : null;
-            if (b.k === 'audio' && st) { trkOpen(st, d.audio, d.sub, 0, libPickTrack); return true; }
-            else if (b.k === 'subs' && st) { trkOpen(st, d.audio, d.sub, 1, libPickTrack); return true; }
-            else if (b.k === 'next' && d.series) { var nx = libNextEpisode(d); if (nx) { libPlayEpisode(nx); } return true; }
-            else if (b.k === 'after' && d.next) { libPlayEpisode(d.next); return true; }
-            else if (b.k === 'resume' || b.k === 'play') { libPlay(d, b.k === 'resume'); return true; }
-        } else { return false; }
-        libRenderDetail();
-        return true;
-    }
-
-    // ---------------------------------------------------- audio and subtitle picker
-    //
-    // Two lists side by side, used by the details view and by the player (Up).
-
-    var trk = { open: false, col: 0, rows: [0, 0], st: null, audio: 0, sub: -1, done: null };
-    var TRK_ROW_H = 62, TRK_ROWS = 9;
-
-    function trkOpen(st, audio, sub, col, done) {
-        trk.open = true;
-        trk.st = st;
-        trk.audio = audio;
-        trk.sub = sub;
-        trk.done = done;
-        trk.col = col === 1 || !st.audio.length ? 1 : 0;
-        trk.rows = [Math.max(0, audio), sub + 1];
-        trkRender();
-    }
-
-    function trkClose() {
-        trk.open = false;
-        trk.done = null;
-        trkRender();
-    }
-
-    function trkSubNote(s) {
-        if (vpIsText(s)) { return s.IsExternal ? 'file' : ''; }
-        return cfg.jfConvert === 'av' ? 'picture, converted' : 'picture, needs video conversion';
-    }
-
-    function trkRender() {
-        var el = $('trk');
-        vpClass();                                // the player hides its subtitles while you pick
-        if (!trk.open) { el.hidden = true; el.innerHTML = ''; return; }
-        function list(c, rows) {
-            var off = Math.max(0, trk.rows[c] - (TRK_ROWS - 1)) * TRK_ROW_H, h = '<div class="tlist"><ul style="transform:translate3d(0,' + (-off) + 'px,0)">';
-            each(rows, function (r, i) {
-                h += '<li class="' + (r.cur ? 'cur' : '') + (trk.rows[c] === i ? ' focused' : '') + '">' + esc(r.label) +
-                    (r.note ? '<small>' + esc(r.note) + '</small>' : '') + '</li>';
-            });
-            return h + '</ul></div>';
-        }
-        var a = [], s = [{ label: 'Off', cur: trk.sub < 0 }];
-        each(trk.st.audio, function (x, i) { a.push({ label: libAudioLabel(x) || 'Track ' + (i + 1), note: x.Title || '', cur: trk.audio === i }); });
-        each(trk.st.subs, function (x, i) { s.push({ label: libSubLabel(x), note: trkSubNote(x), cur: trk.sub === i }); });
-        el.innerHTML = '<div class="tpanel">' +
-            '<div class="tcol' + (trk.col === 0 ? ' on' : '') + '"><h3>Audio</h3>' + (a.length ? list(0, a) : '<p class="tnone">No audio tracks</p>') + '</div>' +
-            '<div class="tcol' + (trk.col === 1 ? ' on' : '') + '"><h3>Subtitles</h3>' + list(1, s) + '</div>' +
-            '<p class="thint">Up / Down to choose &middot; Left / Right for audio or subtitles &middot; OK to pick &middot; Back to close</p></div>';
-        el.hidden = false;
-    }
-
-    function trkKey(k) {
-        var n = trk.col === 0 ? trk.st.audio.length : trk.st.subs.length + 1;
-        if (k === KEY.UP) { trk.rows[trk.col] = Math.max(0, trk.rows[trk.col] - 1); }
-        else if (k === KEY.DOWN) { trk.rows[trk.col] = Math.min(n - 1, trk.rows[trk.col] + 1); }
-        else if (k === KEY.LEFT) { if (trk.st.audio.length) { trk.col = 0; } }
-        else if (k === KEY.RIGHT) { trk.col = 1; }
-        else if (k === KEY.ENTER) {
-            var done = trk.done, c = trk.col, r = trk.rows[c];
-            trkClose();
-            if (done) { done(c === 0 ? 'a' : 's', c === 0 ? r : r - 1); }
-            return true;
-        } else if (isBack(k) || k === KEY.EXIT || k === KEY.STOP) {
-            var after = trk.done;
-            trkClose();
-            if (after) { after(null, null); }
-            return true;
-        } else { return true; }            // everything else is swallowed while the picker is open
-        trkRender();
-        return true;
-    }
-
-    // ------------------------------------------------------------------ Jellyfin player
-    //
-    // Plays a Library title full screen: Samsung's AVPlay on the TV (MKV, HEVC, HDR, Dolby ...),
-    // a plain video element anywhere else. Text subtitles are drawn by Haven; picture subtitles
-    // are burned in by the server (a video conversion). Progress goes to Jellyfin every 10 s, on
-    // pause, seek and stop, so Resume is current here and in every other Jellyfin app.
-
-    var vp = { plain: null, source: null, item: null, streams: null, ctx: null, engine: null, tok: 0, started: false, paused: false, buffering: false,
-               osd: false, pos: 0, at: 0, dur: 0, audio: 0, sub: -1, burn: false, subs: null, subKey: '', subTok: 0, subHtml: '',
-               seek: null, seeking: false, seekTimer: null, seekN: 0, seekAt: 0, osdTimer: null, tick: null, awake: null,
-               lastReport: 0, lastSec: -1, note: '', triedConvert: false, triedResume: false, tip: '' };
-
-    var VP_TEXT_SUBS = /^(subrip|srt|ass|ssa|vtt|webvtt|mov_text|text|sami|smi|microdvd|ttml)$/i;
-    var VP_BAR_W = 1700;
-
-    function vpIsText(s) {
-        if (!s) { return false; }
-        if (s.IsTextSubtitleStream === true || s.IsTextSubtitleStream === false) { return s.IsTextSubtitleStream; }
-        return VP_TEXT_SUBS.test(s.Codec || '');
-    }
-
-    // AVPlay draws on a video plane behind the page through this one <object>; the camera player
-    // and this player each move it into their own screen.
-    function avObject(host) {
-        var o = $('avplayer');
-        if (!o) {
-            o = document.createElement('object');
-            o.id = 'avplayer';
-            o.type = 'application/avplayer';
-        }
-        if (o.parentNode !== host) { host.insertBefore(o, host.firstChild); }
-        return o;
-    }
-
-    var VP_ENGINES = {
-        avplay: {
-            name: 'AVPlay',
-            ok: function () { return !!(window.webapis && window.webapis.avplay); },
-            open: function (url, o, cb) {
-                var av = window.webapis.avplay;
-                avObject($('vid'));
-                setAvplayMode(true);
-                try {
-                    av.open(url);
-                    av.setDisplayRect(0, 0, 1920, 1080);
-                    try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e1) { /* older firmware: letterbox anyway */ }
-                    if (o.uhd) { try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e2) { /* not needed for this stream */ } }
-                    av.setListener({
-                        onbufferingstart: function () { cb.buffering(true); },
-                        onbufferingprogress: function () {},
-                        onbufferingcomplete: function () { cb.buffering(false); },
-                        onstreamcompleted: function () { cb.ended(); },
-                        oncurrentplaytime: function () {},
-                        onevent: function () {},
-                        onsubtitlechange: function () {},
-                        ondrmevent: function () {},
-                        onerror: function (e) { cb.error(String(e || 'player error')); }
-                    });
-                    av.prepareAsync(function () {
-                        if (o.audioTrack >= 0) { VP_ENGINES.avplay.selectAudio(o.audioTrack); }
-                        var went = false;
-                        function go() {
-                            if (went) { return; }
-                            went = true;
-                            try { av.play(); cb.ready(); } catch (e) { cb.error(e.message || String(e)); }
-                        }
-                        if (o.start > 1) {
-                            try { av.seekTo(Math.round(o.start * 1000), go, go); }
-                            catch (e3) {                     // this firmware can't seek before playing
-                                go();
-                                try { av.seekTo(Math.round(o.start * 1000)); } catch (e4) { /* starts from the beginning */ }
-                            }
-                        } else { go(); }
-                    }, function (e) { cb.error('could not open the stream (' + ((e && (e.name || e.message)) || e) + ')'); });
-                } catch (e) {
-                    cb.error(e.message || String(e));
-                }
-            },
-            play: function () { window.webapis.avplay.play(); },
-            pause: function () { window.webapis.avplay.pause(); },
-            seek: function (sec, done) {
-                try { window.webapis.avplay.seekTo(Math.round(sec * 1000), done, done); } catch (e) { done(); }
-            },
-            time: function () { try { return window.webapis.avplay.getCurrentTime() / 1000; } catch (e) { return 0; } },
-            duration: function () { try { return window.webapis.avplay.getDuration() / 1000; } catch (e) { return 0; } },
-            audioTracks: function () {
-                var out = [];
-                try { each(window.webapis.avplay.getTotalTrackInfo() || [], function (t) { if (t.type === 'AUDIO') { out.push(t); } }); } catch (e) { /* not ready */ }
-                out.sort(function (a, b) { return a.index - b.index; });
-                return out;
-            },
-            // n: the n-th audio stream of the file (the same order Jellyfin lists them in)
-            selectAudio: function (n) {
-                var t = VP_ENGINES.avplay.audioTracks()[n];
-                if (!t) { return false; }
-                try { window.webapis.avplay.setSelectTrack('AUDIO', t.index); return true; } catch (e) { return false; }
-            },
-            stop: function () {
-                var av = window.webapis && window.webapis.avplay;
-                if (av) {
-                    try { av.stop(); } catch (e) { /* not started */ }
-                    try { av.close(); } catch (e) { /* not opened */ }
-                }
-                setAvplayMode(false);
-            }
+    // Plays a video from Home Assistant's media folder (the Media page) full screen, in the
+    // browser's video element: as it is, no formats to agree, no tracks to pick. done(ended, failed)
+    // runs after it closes. o.under: the music keeps playing and the video is muted.
+
+    var vp = { plain: null, item: null, engine: null, tok: 0, started: false, paused: false, buffering: false,
+               osd: false, pos: 0, dur: 0, seek: null, seeking: false, seekTimer: null, seekN: 0, seekAt: 0,
+               osdTimer: null, tick: null, awake: null, lastSec: -1, note: '', tip: '' };
+
+
+    var VP_VIDEO = {
+        name: 'video element',
+        open: function (url, o, cb) {
+            var v = $('vidVideo'), started = false;
+            v.hidden = false;
+            v.onwaiting = function () { cb.buffering(true); };
+            v.onplaying = function () { cb.buffering(false); if (!started) { started = true; cb.ready(); } };
+            v.onended = function () { cb.ended(); };
+            v.onerror = function () { cb.error('this screen can\'t play it (video error ' + (v.error ? v.error.code : '?') + ')'); };
+            v.muted = !!o.muted;
+            v.src = url;
+            var p = v.play();
+            if (p && p.then) { p.then(null, function (e) { if (!e || e.name !== 'AbortError') { cb.error((e && (e.message || e.name)) || 'play refused'); } }); }
         },
-        video: {
-            name: 'video element',
-            ok: function () { return true; },
-            open: function (url, o, cb) {
-                var v = $('vidVideo'), started = false;
-                v.hidden = false;
-                v.onwaiting = function () { cb.buffering(true); };
-                v.onplaying = function () {
-                    cb.buffering(false);
-                    if (!started) { started = true; if (o.audioTrack >= 0) { VP_ENGINES.video.selectAudio(o.audioTrack); } cb.ready(); }
-                };
-                v.onended = function () { cb.ended(); };
-                v.onerror = function () { cb.error('this ' + (H.isTV ? 'TV' : 'browser') + ' can\'t play it (video error ' + (v.error ? v.error.code : '?') + ')'); };
-                v.onloadedmetadata = function () { if (o.start > 1) { try { v.currentTime = o.start; } catch (e) { /* from the start */ } } };
-                v.muted = !!o.muted;
-                v.src = url;
-                var p = v.play();
-                if (p && p.then) { p.then(null, function (e) { if (!e || e.name !== 'AbortError') { cb.error((e && (e.message || e.name)) || 'play refused'); } }); }
-            },
-            play: function () { var p = $('vidVideo').play(); if (p && p.then) { p.then(null, function () {}); } },
-            pause: function () { $('vidVideo').pause(); },
-            seek: function (sec, done) { try { $('vidVideo').currentTime = sec; } catch (e) { /* not seekable */ } done(); },
-            time: function () { return $('vidVideo').currentTime || 0; },
-            duration: function () { var d = $('vidVideo').duration; return isFinite(d) ? d : 0; },
-            selectAudio: function (n) {
-                var at = $('vidVideo').audioTracks, i;
-                if (!at || !at[n]) { return false; }
-                for (i = 0; i < at.length; i++) { at[i].enabled = i === n; }
-                return true;
-            },
-            stop: function () {
-                var v = $('vidVideo');
-                v.onwaiting = v.onplaying = v.onended = v.onerror = v.onloadedmetadata = null;
-                v.muted = false;
-                try { v.pause(); } catch (e) { /* not playing */ }
-                v.removeAttribute('src');
-                try { v.load(); } catch (e) { /* nothing loaded */ }
-                v.hidden = true;
-            }
+        play: function () { var p = $('vidVideo').play(); if (p && p.then) { p.then(null, function () {}); } },
+        pause: function () { $('vidVideo').pause(); },
+        seek: function (sec, done) { try { $('vidVideo').currentTime = sec; } catch (e) { /* not seekable */ } done(); },
+        time: function () { return $('vidVideo').currentTime || 0; },
+        duration: function () { var d = $('vidVideo').duration; return isFinite(d) ? d : 0; },
+        stop: function () {
+            var v = $('vidVideo');
+            v.onwaiting = v.onplaying = v.onended = v.onerror = null;
+            v.muted = false;
+            try { v.pause(); } catch (e) { /* not playing */ }
+            v.removeAttribute('src');
+            try { v.load(); } catch (e) { /* nothing loaded */ }
+            v.hidden = true;
         }
     };
 
-    function vpEngine() { return VP_ENGINES.avplay.ok() ? VP_ENGINES.avplay : VP_ENGINES.video; }
-
-    // A video from Home Assistant's media folder (the Media page): played as it is, no Jellyfin
-    // (no formats to agree, no progress reports, no tracks to pick). done(ended, failed) runs after
-    // it closes. o.under: the music keeps playing and the video is muted. Samsung's player can only
-    // mute the whole TV, so that video plays in the browser's video element; if it can't play
-    // there, the music pauses and Samsung's player takes it, sound and all.
     function vpOpenPlain(name, url, o, done) {
         if (!o.under) { musHold('video'); }
         vpStopEngine();
-        vp.tok++;
-        vp.item = { Name: name, Id: '', Chapters: [] };
-        vp.streams = { audio: [], subs: [], video: null };
-        vp.plain = { done: done, under: !!o.under, r: null, file: o.file || '' };
-        vp.audio = 0;
-        vp.sub = -1;
-        vp.started = vp.paused = vp.burn = vp.triedConvert = vp.triedResume = false;
-        vp.ctx = null;
-        vp.subs = null; vp.subKey = ''; vp.subHtml = '';
+        vp.item = { Name: name };
+        vp.plain = { done: done, under: !!o.under, url: url, file: o.file || '' };
+        vp.started = vp.paused = false;
         vp.seek = null; vp.seeking = false;
-        vp.pos = vp.at = 0;
-        vp.dur = 0;
+        vp.pos = vp.dur = 0;
         vp.note = ''; vp.tip = '';
-        mode = 'video';
+        setMode('video');
         clearInterval(wallTimer);
         wallTimer = null;
         updateFx();
@@ -4385,14 +2529,12 @@
         vpRenderStatic();
         vpMsg('Starting ' + name + '...');
         vpShowOsd(0);
-        vpScreenSaver(false);
         vpKeepAwake(true);
-        vp.plain.r = { url: url, audio: 0, sub: -1, burn: false, method: 'DirectPlay', label: o.under ? 'Muted, music playing' : 'Home Assistant', mediaSourceId: '', playSessionId: '' };
-        vpOpenEngine(vp.plain.r, 0);
+        vpOpenEngine();
     }
 
-    // Under the music: is the song still moving? A TV that can't play both lets one of them stall;
-    // then the music pauses for videos from here on (until Haven restarts) and this video gets its sound.
+    // Under the music: is the song still moving? A screen that can't play both lets one of them
+    // stall; then the music pauses for videos from here on (until Haven restarts) and this video gets its sound.
     function vpWatchMusic() {
         var a = $('musAudio'), was = a.currentTime || 0, tok = vp.tok;
         setTimeout(function () {
@@ -4400,84 +2542,21 @@
             if (mus.playing && !mus.held && !a.paused && (a.currentTime || 0) > was + 0.5) { return; }
             if (!mus.playing && !mus.held) { return; }                // the song ended or was paused meanwhile
             med.musicClash = true;
-            toast('This TV can\'t play music and a video together: the music pauses for videos', 7000);
+            toast('This screen can\'t play music and a video together: the music pauses for videos', 7000);
             vp.plain.under = false;
             musHold('video');
             $('vidVideo').muted = false;
         }, 3000);
     }
 
-    // item: the full item (MediaSources, Chapters); opts: { start (s), audio, sub (indexes into libStreams lists, sub -1 = off) }
-    function vpOpen(item, opts) {
-        opts = opts || {};
-        musHold('video');
-        vpStopEngine();
+    function vpOpenEngine() {
         var tok = ++vp.tok;
-        vp.item = item;
-        vp.streams = libStreams(item);
-        vp.audio = opts.audio || 0;
-        vp.sub = opts.sub === undefined ? -1 : opts.sub;
-        vp.started = vp.paused = vp.burn = vp.triedConvert = vp.triedResume = false;
-        vp.buffering = true;
-        vp.ctx = null;
-        vp.subs = null; vp.subKey = ''; vp.subHtml = '';
-        vp.seek = null; vp.seeking = false;
-        vp.pos = vp.at = Math.max(0, opts.start || 0);
-        vp.dur = (item.RunTimeTicks || 0) / JF_TICKS;
-        vp.note = ''; vp.tip = '';
-        mode = 'video';
-        clearInterval(wallTimer);
-        wallTimer = null;
-        updateFx();
-        $('vidSub').innerHTML = '';
-        $('vid').hidden = false;
-        vpRenderStatic();
-        vpMsg('Starting ' + (item.Name || '') + '...');
-        vpShowOsd(0);
-        vpScreenSaver(false);
-        vpKeepAwake(true);
-        vpNegotiate(vp.audio, vp.sub, false).then(function (r) {
-            if (tok === vp.tok) { vpOpenEngine(r, vp.at); }
-        }, function (e) {
-            if (tok !== vp.tok) { return; }
-            vpRemember(e.message);
-            vpClose();
-            toast(e.message, 7000);
-        });
-    }
-
-    // Ask Jellyfin how to play the chosen tracks on this TV. Resolves jfResolve's answer plus the tracks.
-    function vpNegotiate(audio, sub, noDirect) {
-        var item = vp.item, a = vp.streams.audio[audio], s = sub >= 0 ? vp.streams.subs[sub] : null, burn = !!s && !vpIsText(s);
-        return jfPlaybackInfo(item.Id, { audioIndex: a ? a.Index : undefined, subtitleIndex: burn ? s.Index : -1, noDirectPlay: noDirect })
-            .then(function (info) {
-                var r = jfResolve(item.Id, info);
-                r.audio = audio;
-                r.sub = sub;
-                r.burn = burn;
-                return r;
-            });
-    }
-
-    function vpOpenEngine(r, at) {
-        var tok = ++vp.tok, v = vp.streams.video, eng = vpEngine();
-        var a = vp.streams.audio[r.audio], s = r.sub >= 0 ? vp.streams.subs[r.sub] : null;
-        vp.audio = r.audio;
-        vp.sub = r.sub;
-        vp.burn = r.burn;
-        vp.source = r.source || null;                                // the backlight reads the file it names
-        vp.ctx = vp.plain ? null : { itemId: vp.item.Id, mediaSourceId: r.mediaSourceId, playSessionId: r.playSessionId, method: r.method, label: r.label,
-                   audioIndex: a ? a.Index : undefined, subIndex: s ? s.Index : -1 };
-        if (vp.plain && vp.plain.under) { eng = VP_ENGINES.video; }   // the one that can be muted
-        vp.engine = eng;
+        vp.engine = VP_VIDEO;
         vp.started = false;
         vp.buffering = true;
-        vp.at = vp.pos = at;
         vpRenderStatic();
         vpClass();
-        eng.open(r.url, { start: at, uhd: !!(v && v.Width > 1920 && jfUhd()),
-                          audioTrack: r.method === 'DirectPlay' && vp.streams.audio.length > 1 ? r.audio : -1,
-                          muted: !!(vp.plain && vp.plain.under) }, {
+        VP_VIDEO.open(vp.plain.url, { muted: vp.plain.under }, {
             ready: function () { if (tok === vp.tok) { vpReady(); } },
             buffering: function (b) { if (tok === vp.tok) { vp.buffering = b; vpClass(); } },
             ended: function () { if (tok === vp.tok) { vpClose({ ended: true }); } },
@@ -4493,76 +2572,40 @@
         if (d > 1) { vp.dur = d; }
         vpMsg('');
         vpRemember('');
-        if (vp.ctx) { jfReport('start', vp.ctx, vp.pos, false).then(null, function () { /* the next report retries */ }); }
-        vp.lastReport = Date.now();
         if (vp.plain && vp.plain.under) {
             vpWatchMusic();
             if (!med.toldMuted) { med.toldMuted = true; toast('Video muted: the music plays on', 3500); }
         }
         if (!vp.tick) { vp.tick = setInterval(vpTick, 250); }
-        vpLoadSubs();
         vpRenderStatic();
         vpShowOsd(5000);
         if (vp.note) { toast(vp.note, 6000); vp.note = ''; }
     }
 
-    // A failure before the first picture of a direct play: ask Jellyfin to repackage or convert
-    // instead (some files a TV claims to play, it doesn't). After the picture: pick up once more.
     function vpFail(msg) {
-        var ctx = vp.ctx, tok = ++vp.tok;
         vpRemember(msg);
         vpStopEngine();
-        var retry = null;
         if (vp.plain && vp.plain.under && !vp.started) {  // muted under the music didn't work: sound on, music paused
             vp.plain.under = false;
             musHold('video');
-            vp.note = 'This video needs the TV\'s own player, so the music pauses for it.';
-            vp.plain.r.label = 'Home Assistant';
-            vpOpenEngine(vp.plain.r, 0);
+            vp.note = 'This video needs its sound, so the music pauses for it.';
+            vpOpenEngine();
             return;
         }
-        if (vp.plain) {                                   // nothing to convert it with: say so
-            vpClose({ failed: true });
-            toast((vp.started ? 'Playback stopped: ' : 'This TV can\'t play this video: ') + msg, 7000);
-            return;
-        }
-        if (!vp.started && ctx && ctx.method === 'DirectPlay' && cfg.jfConvert !== 'off' && !vp.triedConvert) {
-            vp.triedConvert = true;
-            vp.note = 'Direct play didn\'t work on this TV, so Jellyfin is converting this title.';
-            retry = vpNegotiate(vp.audio, vp.sub, true);
-        } else if (vp.started && !vp.triedResume) {
-            vp.triedResume = true;
-            vp.note = 'Playback was interrupted and picked up again.';
-            if (ctx && ctx.method !== 'DirectPlay') { jfStopEncoding(ctx.playSessionId); }
-            retry = vpNegotiate(vp.audio, vp.sub, ctx && ctx.method !== 'DirectPlay');
-        }
-        if (!retry) {
-            vpClose();
-            toast((vp.started ? 'Playback stopped: ' : 'Couldn\'t play this title: ') + msg, 7000);
-            return;
-        }
-        vp.buffering = true;
-        vpClass();
-        retry.then(function (r) {
-            if (tok === vp.tok) { vpOpenEngine(r, vp.pos); }
-        }, function (e) {
-            if (tok !== vp.tok) { return; }
-            vpClose();
-            toast('Couldn\'t play this title: ' + msg + ' (' + e.message + ')', 7000);
-        });
+        var started = vp.started;
+        vpClose({ failed: true });
+        toast((started ? 'Playback stopped: ' : 'This screen can\'t play this video: ') + msg, 7000);
     }
 
     function vpStopEngine() {
         if (vp.engine) { vp.engine.stop(); vp.engine = null; }
-        else if (/avplay-on/.test($('stage').className) && mode === 'video') { VP_ENGINES.avplay.stop(); }
     }
 
-    // opts: { ended } -- the end of the film saves it as watched; { failed } a plain video that couldn't play
+    // opts: { ended } it played to the end; { failed } it couldn't play
     function vpClose(opts) {
         opts = opts || {};
-        var ctx = vp.ctx, started = vp.started, item = vp.item, tracks = { audio: vp.audio, sub: vp.sub }, plain = vp.plain;
+        var plain = vp.plain;
         vp.plain = null;
-        var pos = opts.ended ? vp.dur : vp.seek !== null ? vp.seek : vp.pos;
         vp.tok++;
         clearInterval(vp.tick);
         vp.tick = null;
@@ -4572,18 +2615,11 @@
         vp.seeking = false;
         vpStopEngine();
         vpKeepAwake(false);
-        vpScreenSaver(true);
-        trkClose();
-        var report = ctx && started ? jfReport('stopped', ctx, pos, false) : null;
-        if (ctx && ctx.method !== 'DirectPlay') { jfStopEncoding(ctx.playSessionId); }
-        vp.ctx = null;
         vp.started = false;
-        vp.subs = null;
-        vp.subHtml = '';
         $('vid').hidden = true;
         $('vid').className = '';
         $('vidSub').innerHTML = '';
-        mode = 'dock';
+        setMode('dock');
         scheduleWalls();
         updateFx();
         applyFocus();
@@ -4592,11 +2628,6 @@
             // a song that stopped underneath a muted video (before Haven noticed) starts again
             if (plain.under && mus.active && mus.playing && !mus.held && $('musAudio').paused) { musStart(mus.pos); }
             if (plain.done) { plain.done(!!opts.ended, !!opts.failed); }
-            return;
-        }
-        if (report && item) {
-            var after = function () { libAfterPlay(item, tracks); };
-            report.then(after, after);
         }
     }
 
@@ -4606,16 +2637,8 @@
             var t = vp.engine.time();
             if (t > 0 || vp.pos < 2) { vp.pos = t; }
         }
-        if (Date.now() - vp.lastReport > 10000) { vpReport(); }
-        vpSubsAt(vp.pos);
         var sec = Math.floor(vp.seek !== null ? vp.seek : vp.pos);
         if (vp.osd && sec !== vp.lastSec) { vp.lastSec = sec; vpRenderBar(); }
-    }
-
-    function vpReport() {
-        if (!vp.ctx || !vp.started) { return; }
-        vp.lastReport = Date.now();
-        jfReport('progress', vp.ctx, vp.pos, vp.paused).then(null, function () { /* the next one retries */ });
     }
 
     function vpTogglePause(want) {
@@ -4624,12 +2647,10 @@
         if (pause === vp.paused) { vpShowOsd(pause ? 0 : 4000); return; }
         try { if (pause) { vp.engine.pause(); } else { vp.engine.play(); } } catch (e) { return; }
         vp.paused = pause;
-        vpReport();
         vpShowOsd(pause ? 0 : 4000);
     }
 
-    // Left / Right: 10 s a press; held down it speeds up to 30 s, then 60 s. The jump happens
-    // when you let go, so the server isn't asked for every step.
+    // 10 s a step; steps in quick succession speed up to 30 s, then 60 s.
     function vpSeekBy(sec) {
         if (!vp.started) { return; }
         var now = Date.now();
@@ -4658,154 +2679,10 @@
             vp.pos = to;
             vp.seek = null;
             vp.tip = '';
-            vp.subHtml = '-';                     // redraw subtitles at the new spot
-            vpReport();
             vpShowOsd(vp.paused ? 0 : 3000);
         }
         vp.engine.seek(to, finish);
         setTimeout(finish, 8000);                 // a seek that never answers still ends
-    }
-
-    // CH + / CH -: next or previous chapter, or 5 minutes when the file has no chapters.
-    function vpChapter(dir) {
-        if (!vp.started) { return; }
-        var base = vp.seek !== null ? vp.seek : vp.pos, ch = vp.item.Chapters || [], to = null, name = '', i;
-        if (ch.length > 1) {
-            if (dir > 0) {
-                for (i = 0; i < ch.length; i++) { if (ch[i].StartPositionTicks / JF_TICKS > base + 1) { to = ch[i].StartPositionTicks / JF_TICKS; name = ch[i].Name || ''; break; } }
-            } else {
-                to = 0;
-                name = ch[0].Name || '';
-                for (i = ch.length - 1; i >= 0; i--) { if (ch[i].StartPositionTicks / JF_TICKS < base - 3) { to = ch[i].StartPositionTicks / JF_TICKS; name = ch[i].Name || ''; break; } }
-            }
-            if (to === null) { return; }
-        } else {
-            to = base + dir * 300;
-        }
-        vpSeekTo(to, 500, name);
-    }
-
-    function vpPickTracks(col) {
-        if (!vp.started) { return; }
-        vpShowOsd(0);
-        trkOpen(vp.streams, vp.audio, vp.sub, col, function (type, i) {
-            if (type === 'a') { vpSetAudio(i); } else if (type === 's') { vpSetSub(i); }
-            vpShowOsd(vp.paused ? 0 : 3000);
-        });
-    }
-
-    // Another audio track: the TV switches by itself when the file plays directly and the new
-    // track does too; otherwise Jellyfin prepares a new stream from the same spot.
-    function vpSetAudio(i) {
-        if (i === vp.audio || !vp.ctx) { return; }
-        var tok = vp.tok, label = libAudioLabel(vp.streams.audio[i]);
-        vpNegotiate(i, vp.sub, false).then(function (r) {
-            if (tok !== vp.tok || !vp.ctx) { return; }
-            if (r.method === 'DirectPlay' && vp.ctx.method === 'DirectPlay' && vp.engine.selectAudio(i)) {
-                vp.audio = i;
-                vp.ctx.audioIndex = vp.streams.audio[i].Index;
-                vpReport();
-                vpRenderStatic();
-                toast('Audio: ' + label, 2500);
-                return;
-            }
-            vpSwitch(r, 'Audio: ' + label);
-        }, function (e) {
-            if (tok === vp.tok) { toast(e.message, 6000); }
-        });
-    }
-
-    function vpSetSub(i) {
-        if (i === vp.sub || !vp.ctx) { return; }
-        var s = i >= 0 ? vp.streams.subs[i] : null, tok = vp.tok;
-        if (!vp.burn && (!s || vpIsText(s))) {      // drawn by Haven: no new stream needed
-            vp.sub = i;
-            vp.ctx.subIndex = s ? s.Index : -1;
-            vpLoadSubs();
-            vpReport();
-            vpRenderStatic();
-            return;
-        }
-        vpNegotiate(vp.audio, i, false).then(function (r) {
-            if (tok === vp.tok && vp.ctx) { vpSwitch(r, 'Subtitles: ' + libSubLabel(s)); }
-        }, function (e) {
-            if (tok === vp.tok) { toast(e.message, 6000); }
-        });
-    }
-
-    function vpSwitch(r, msg) {
-        var old = vp.ctx, at = vp.seek !== null ? vp.seek : vp.pos;
-        vp.tok++;
-        vpStopEngine();
-        if (old && old.method !== 'DirectPlay') { jfStopEncoding(old.playSessionId); }
-        vp.note = msg;
-        vp.paused = false;
-        vpOpenEngine(r, at);
-    }
-
-    // ---------------------------------------------------- subtitles (text, drawn by Haven)
-
-    function vpLoadSubs() {
-        var s = vp.sub >= 0 ? vp.streams.subs[vp.sub] : null, ctx = vp.ctx;
-        if (!s || !vpIsText(s) || !ctx) { vp.subs = null; vp.subKey = ''; vpSubShow(''); return; }
-        var key = ctx.mediaSourceId + '/' + s.Index;
-        if (key === vp.subKey) { return; }
-        vp.subKey = key;
-        vp.subs = null;
-        vpSubShow('');
-        var tok = ++vp.subTok;
-        jfRequest('GET', '/Videos/' + ctx.itemId + '/' + ctx.mediaSourceId + '/Subtitles/' + s.Index + '/0/Stream.vtt', { raw: true, timeout: 30000 })
-            .then(function (t) {
-                if (tok !== vp.subTok) { return; }
-                vp.subs = vpParseVtt(t || '');
-                vp.subHtml = '-';
-                if (!vp.subs.length) { toast('These subtitles are empty', 4000); }
-            }, function (e) {
-                if (tok !== vp.subTok) { return; }
-                vp.subKey = '';
-                toast('Subtitles didn\'t load (' + e.message + ')', 5000);
-            });
-    }
-
-    function vpParseVtt(t) {
-        var out = [];
-        each(String(t).replace(/\r/g, '').split(/\n{2,}/), function (b) {
-            var lines = b.split('\n'), i = 0, m;
-            while (i < lines.length && lines[i].indexOf('-->') < 0) { i++; }
-            if (i >= lines.length) { return; }
-            m = /([\d:.,]+)\s*-->\s*([\d:.,]+)/.exec(lines[i]);
-            if (!m) { return; }
-            var text = lines.slice(i + 1).join('\n').replace(/\{\\[^}]*\}/g, '').replace(/^\s+|\s+$/g, '');
-            if (text) { out.push({ s: vpSecs(m[1]), e: vpSecs(m[2]), h: vpSubHtml(text) }); }
-        });
-        out.sort(function (a, b) { return a.s - b.s; });
-        return out;
-    }
-
-    function vpSecs(x) {
-        var p = x.replace(',', '.').split(':'), s = 0, i;
-        for (i = 0; i < p.length; i++) { s = s * 60 + parseFloat(p[i]); }
-        return s;
-    }
-
-    // Keeps italics, bold and underline; everything else becomes plain text.
-    function vpSubHtml(t) {
-        t = t.replace(/<(?!\/?[ibu]>)[^>]*>/gi, '');
-        return esc(t).replace(/&lt;(\/?[ibu])&gt;/gi, '<$1>').replace(/\n/g, '<br>');
-    }
-
-    function vpSubsAt(t) {
-        if (!vp.subs) { if (vp.subHtml) { vpSubShow(''); } return; }
-        var c = vp.subs, lo = 0, hi = c.length - 1, i = -1, mid, parts = [], j;
-        while (lo <= hi) { mid = (lo + hi) >> 1; if (c[mid].s <= t) { i = mid; lo = mid + 1; } else { hi = mid - 1; } }
-        for (j = i; j >= 0 && j > i - 6; j--) { if (c[j].e > t) { parts.unshift(c[j].h); } }
-        vpSubShow(parts.join('<br>'));
-    }
-
-    function vpSubShow(h) {
-        if (h === vp.subHtml) { return; }
-        vp.subHtml = h;
-        $('vidSub').innerHTML = h ? '<span>' + h + '</span>' : '';
     }
 
     // ---------------------------------------------------- on screen
@@ -4819,38 +2696,27 @@
     function vpClass() {
         var el = $('vid');
         if (el.hidden) { return; }
-        el.className = (vp.osd || vp.paused || trk.open ? 'osd' : '') + (vp.paused ? ' paused' : '') +
-            (vp.buffering || !vp.started ? ' busy' : '') + (vp.seek !== null ? ' seeking' : '') + (trk.open ? ' picking' : '');
+        el.className = (vp.osd || vp.paused ? 'osd' : '') + (vp.paused ? ' paused' : '') +
+            (vp.buffering || !vp.started ? ' busy' : '') + (vp.seek !== null ? ' seeking' : '');
     }
 
     function vpMsg(t) { $('vidMsg').textContent = t || ''; }
 
-    // Title, details line, chapter marks and tracks: drawn when something about them changes.
     function vpRenderStatic() {
-        var it = vp.item, ctx = vp.ctx, meta = [];
+        var it = vp.item;
         if (!it) { return; }
         $('vidTitle').textContent = it.Name || '';
-        if (it.ProductionYear) { meta.push(esc(it.ProductionYear)); }
-        if (it.OfficialRating) { meta.push('<b class="rate">' + esc(it.OfficialRating) + '</b>'); }
-        meta.push('<i id="vidEnds"></i>');
-        if (ctx) { meta.push('<b class="vbadge' + (ctx.method === 'DirectPlay' ? ' ok' : '') + '">' + esc(ctx.label) + '</b>'); }
-        $('vidMeta').innerHTML = meta.map(function (m) { return '<span>' + m + '</span>'; }).join('');
-        var marks = '', ch = it.Chapters || [];
-        if (ch.length > 1 && vp.dur > 0) {
-            each(ch, function (c, i) {
-                if (i) { marks += '<i style="left:' + Math.round(c.StartPositionTicks / JF_TICKS / vp.dur * VP_BAR_W) + 'px"></i>'; }
-            });
-        }
-        $('vidMarks').innerHTML = marks;
-        var a = vp.streams.audio[vp.audio], s = vp.sub >= 0 ? vp.streams.subs[vp.sub] : null;
-        $('vidTracks').textContent = (a ? 'Audio: ' + libAudioLabel(a) + '   ·   ' : '') + 'Subtitles: ' + (s ? libSubLabel(s) : 'Off');
+        $('vidMeta').innerHTML = '<span><i id="vidEnds"></i></span><span><b class="vbadge ok">' +
+            (vp.plain && vp.plain.under ? 'Muted, music playing' : 'Home Assistant') + '</b></span>';
+        $('vidMarks').innerHTML = '';
+        $('vidTracks').textContent = '';
         vpRenderBar();
     }
 
     function vpRenderBar() {
         var t = vp.seek !== null ? vp.seek : vp.pos, d = vp.dur || 0, p = d ? Math.max(0, Math.min(1, t / d)) : 0;
         $('vidFill').style.transform = 'scaleX(' + p.toFixed(4) + ')';
-        $('vidThumb').style.transform = 'translate3d(' + Math.round(p * VP_BAR_W) + 'px,0,0)';
+        $('vidThumb').style.left = (p * 100).toFixed(2) + '%';
         $('vidTip').textContent = vp.seek !== null ? vpClock(vp.seek) + (vp.tip ? '  ' + vp.tip : '') : '';
         $('vidPos').textContent = vpClock(t);
         $('vidDur').textContent = d ? vpClock(d) : '';
@@ -4860,32 +2726,21 @@
         vpClass();
     }
 
-    // ms: hide again after this long (0 = stay while paused, seeking or choosing tracks)
+    // ms: hide again after this long (0 = stay while paused or seeking)
     function vpShowOsd(ms) {
         vp.osd = true;
         clearTimeout(vp.osdTimer);
         vpRenderBar();
         if (ms) {
             vp.osdTimer = setTimeout(function () {
-                if (vp.paused || vp.seek !== null || trk.open || !vp.started) { return; }
+                if (vp.paused || vp.seek !== null || !vp.started) { return; }
                 vp.osd = false;
                 vpClass();
             }, ms);
         }
     }
 
-    // ---------------------------------------------------- staying awake
-
-    function vpScreenSaver(allow) {
-        try {
-            var ac = window.webapis && window.webapis.appcommon;
-            if (ac && ac.setScreenSaver) {
-                ac.setScreenSaver(allow ? ac.AppCommonScreenSaverState.SCREEN_SAVER_ON : ac.AppCommonScreenSaverState.SCREEN_SAVER_OFF);
-            }
-        } catch (e) { /* not on a TV */ }
-    }
-
-    // The shell applies a downloaded design update after 20 s without a key press. A film has
+    // The shell applies a downloaded design update after 20 s without a touch or key. A video has
     // long stretches without one, so while it plays Haven tells the shell it's still in use
     // (an empty keydown; onKey ignores it). The update waits until playback ends.
     function vpKeepAwake(on) {
@@ -4902,64 +2757,25 @@
     }
 
     function vpRemember(err) {
-        var c = vp.ctx;
-        H.set('jfLastPlay', { at: Date.now(), title: vp.item ? vp.item.Name : '', label: c ? c.label : '',
-            engine: vp.engine ? vp.engine.name : vpEngine().name, error: err || '' });
+        H.set('lastPlay', { at: Date.now(), title: vp.item ? vp.item.Name : '', error: err || '' });
     }
 
     function vpStatus() {
-        var l = H.get('jfLastPlay', null);
+        var l = H.get('lastPlay', null);
         if (!l) { return 'not used yet'; }
-        return l.title + ': ' + (l.error ? 'failed (' + l.error + ')' : l.label) + ' with ' + l.engine + ', ' + hhmm(new Date(l.at));
+        return l.title + ': ' + (l.error ? 'failed (' + l.error + ')' : 'played') + ', ' + hhmm(new Date(l.at));
     }
 
     function onVideoKey(k) {
-        if (k === KEY.STOP || k === KEY.EXIT || isBack(k)) { vpClose(); return true; }
+        if (isBack(k)) { vpClose(); return true; }
         if (!vp.started) { return true; }
-        if (k === KEY.ENTER || k === KEY.PLAYPAUSE || k === KEY.SPACE) { vpTogglePause(); }
-        else if (k === KEY.PLAY) { vpTogglePause(false); }
-        else if (k === KEY.PAUSE) { vpTogglePause(true); }
+        if (k === KEY.ENTER || k === KEY.SPACE) { vpTogglePause(); }
         else if (k === KEY.LEFT) { vpSeekBy(-10); }
         else if (k === KEY.RIGHT) { vpSeekBy(10); }
-        else if (k === KEY.RW) { vpSeekBy(-30); }
-        else if (k === KEY.FF) { vpSeekBy(30); }
-        else if (k === KEY.CH_UP || k === KEY.PAGE_UP) { vpChapter(1); }
-        else if (k === KEY.CH_DOWN || k === KEY.PAGE_DOWN) { vpChapter(-1); }
-        else if (k === KEY.UP && !vp.plain) { vpPickTracks(0); }
+        else if (k === KEY.PAGE_UP) { vpSeekBy(300); }
+        else if (k === KEY.PAGE_DOWN) { vpSeekBy(-300); }
         else { vpShowOsd(4000); }
         return true;
-    }
-
-    // ---------------------------------------------------- from the details view
-
-    function libPlay(d, resume) {
-        if (!d.full) { toast('Still loading this title...', 2500); return; }
-        if (d.play && !d.play.ok && d.play.code) { toast(d.play.msg || d.play.label, 6000); return; }
-        var u = d.full.UserData || {};
-        vpOpen(d.full, { start: resume ? (u.PlaybackPositionTicks || 0) / JF_TICKS : 0, audio: d.audio, sub: d.sub });
-    }
-
-    function libPickTrack(type, i) {
-        var d = lib.detail;
-        if (!d || type === null) { return; }
-        if (type === 'a') { d.audio = i; } else { d.sub = i; }
-        libRenderDetail();
-        libCheckPlay(d);
-    }
-
-    // After playing: fresh resume point and watched state in the details and the rows.
-    // tracks: what was picked in the player, kept for the next Play
-    function libAfterPlay(item, tracks) {
-        lib.pages = {};
-        libLoad(true);
-        var d = lib.detail;
-        if (d && d.series && d.item && item.SeriesId && d.item.Id === item.SeriesId) {
-            libOpenDetail(d.item, { si: d.series.si });      // fresh watched state on the episode list
-        } else if (d && d.item && d.item.Id === item.Id) {
-            libOpenDetail(d.item, { audio: tracks.audio, sub: tracks.sub, full: d.full });
-        } else if (d && d.item && item.SeriesId && d.item.Id !== item.Id) {
-            libOpenDetail(item);                             // Play next left the page on the old episode
-        }
     }
 
     // ------------------------------------------------------------------ Energy page
@@ -4973,7 +2789,7 @@
     // The page is there only when Home Assistant has an Energy dashboard, and it fetches again
     // every 5 minutes while you look at it. The dots are SVG animations, paused off the page.
 
-    var P_EN = 6;
+    var P_EN = 5;
     var EN_REFRESH = 300000;
     var EN_R = 96;
     var EN_POS = { solar: [650, 140], gas: [1100, 140], grid: [200, 415], home: [1100, 415], battery: [650, 690], water: [1100, 690] };
@@ -5385,7 +3201,7 @@
             enIcon(EN_ICON.home, hx, hy - 30) +
             '<text class="enval" x="' + hx + '" y="' + (hy + 42) + '" text-anchor="middle">' + E(d.home) + '</text>', ring || null);
 
-        return '<svg id="enSvg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1144" height="739" viewBox="0 0 1300 840">' +
+        return '<svg id="enSvg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="582" viewBox="0 0 1300 840">' +
             '<g class="enlines">' + lines + '</g><g class="endots">' + dots + '</g>' + nodes + '</svg>';
     }
 
@@ -5448,19 +3264,21 @@
     // ------------------------------------------------------------------ Music page
     //
     // The optional 6th page, off until you turn it on in Settings > Screens: songs from Home
-    // Assistant's media folder (My media, /media on Home Assistant OS), played by the TV itself.
+    // Assistant's media folder (My media, /media on Home Assistant OS), played by the screen itself.
     // Home Assistant lists the folder over the widgets' WebSocket (media_source/browse_media) and
     // hands out a signed link per file (media_source/resolve_media, valid 24 hours), so nothing
-    // needs installing on Home Assistant. A plain <audio> element plays it, which keeps AVPlay free
-    // for the cameras and films; those pause the music while they're open and resume it after.
+    // needs installing on Home Assistant. A plain <audio> element plays it. Cameras and videos
+    // pause the music while they're open and resume it after.
     // The music keeps playing while you move between pages: a small player at the top left shows
     // what's on, and the remote's media keys work on every page. Title, artist and cover come from
     // the MP3 tags of the song that's playing and the next one only (never the whole folder), and
     // the names and lengths learnt that way are kept, so the list shows them from then on.
 
-    var P_MUS = 5;
+    var P_MUS = 4;
     var MUS_ROOT = 'media-source://media_source';
-    var MUS_ROW_H = 66, MUS_LIST_H = 470, MUS_PAGE_ROWS = 7, MUS_KEEP = 400;
+    var MUS_ROW_H = 84, MUS_PAGE_ROWS = 7, MUS_KEEP = 400;
+    // the list is as tall as the page leaves it (see #musList in style.css)
+    function musListH() { return boxH('musList', 470); }
     var MUS_ART = /^(cover|folder|front|album)\.(jpe?g|png)$/i;
     var MUS_FORMATS = [['MP3', 'audio/mpeg'], ['AAC', 'audio/mp4'], ['FLAC', 'audio/flac'], ['OGG', 'audio/ogg'], ['WAV', 'audio/wav']];
     var MUS_ICON = {
@@ -5495,7 +3313,7 @@
         });
     }
 
-    // A signed link Home Assistant serves the file on (the TV's <audio> can't send the token).
+    // A signed link Home Assistant serves the file on (the screen's <audio> can't send the token).
     function musResolve(id) {
         var c = mus.urls[id];
         if (c && Date.now() - c.at < 20 * 3600000) { return Promise.resolve(c.url); }
@@ -5665,7 +3483,7 @@
         return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
     }
 
-    // Names and lengths are kept on the TV, at most MUS_KEEP of each.
+    // Names and lengths are kept on the screen, at most MUS_KEEP of each.
     function musPersistSoon() {
         if (mus.persistTimer) { return; }
         mus.persistTimer = setTimeout(function () {
@@ -5930,7 +3748,7 @@
                     musAwake(false);
                     musRenderNow();
                     musMini();
-                    toast('Press Play to start the music', 4000);
+                    toast('Tap Play on the Music page to start the music', 4000);
                     return;
                 }
                 musFail((e && (e.message || e.name)) || 'play refused');
@@ -5938,7 +3756,7 @@
         }
     }
 
-    // Lets go of the file, so the TV's decoder is free for a camera or a film.
+    // Lets go of the file, so the screen's decoder is free for a camera or a film.
     function musRelease() {
         var a = $('musAudio');
         try { a.pause(); } catch (e) { /* not playing */ }
@@ -6187,28 +4005,22 @@
         a.addEventListener('error', function () {
             if (!a.getAttribute('src') || !mus.active || mus.held) { return; }
             var code = a.error ? a.error.code : 0;
-            musFail(code === 4 ? 'the file is missing, or this TV can\'t play it' : code === 2 ? 'network error' : code === 3 ? 'the file is damaged' : 'player error ' + code);
+            musFail(code === 4 ? 'the file is missing, or this screen can\'t play it' : code === 2 ? 'network error' : code === 3 ? 'the file is damaged' : 'player error ' + code);
         });
         musDirOptions();
         musMini();
     }
 
-    // ---------------------------------------------------- remote
+    // ---------------------------------------------------- keys
 
-    // Media keys on every page (not in the film or camera player, which use their own).
+    // Space on every page pauses or plays the music (not in the video or camera player).
     function musMediaKey(k) {
-        var pp = k === KEY.PLAYPAUSE || (k === KEY.SPACE && !H.isTV);
-        if (!(pp || k === KEY.PLAY || k === KEY.PAUSE || k === KEY.STOP || k === KEY.FF || k === KEY.RW)) { return false; }
+        if (k !== KEY.SPACE) { return false; }
         if (!mus.active) {
-            if ((pp || k === KEY.PLAY) && musSaved && screenOn(P_MUS)) { musResume(); return true; }
+            if (musSaved && screenOn(P_MUS)) { musResume(); return true; }
             return false;
         }
-        if (pp) { musToggle(); }
-        else if (k === KEY.PLAY) { if (!mus.playing) { musToggle(); } }
-        else if (k === KEY.PAUSE) { if (mus.playing) { musToggle(); } }
-        else if (k === KEY.STOP) { musStop(); }
-        else if (k === KEY.FF) { musNext(true); }
-        else if (k === KEY.RW) { musPrev(); }
+        musToggle();
         return true;
     }
 
@@ -6286,7 +4098,7 @@
             var it = mus.items[f.i];
             if (!it) { return; }
             if (it.kind === 'dir') { musOpen(it); return; }
-            if (!it.ok) { toast('This TV can\'t play ' + (it.mime || 'this kind of file') + ' files.', 4000); return; }
+            if (!it.ok) { toast('This screen can\'t play ' + (it.mime || 'this kind of file') + ' files.', 4000); return; }
             musPlayFolder(mus.playable.indexOf(it));
         }
         musFix();
@@ -6334,9 +4146,9 @@
         else if (k === KEY.LEFT) { musMoveH(-1); }
         else if (k === KEY.RIGHT) { musMoveH(1); }
         else if (k === KEY.ENTER) { musOk(); }
-        else if (k === KEY.CH_UP || k === KEY.PAGE_UP || k === KEY.CH_DOWN || k === KEY.PAGE_DOWN) {
+        else if (k === KEY.PAGE_UP || k === KEY.PAGE_DOWN) {
             if (!mus.items.length) { return true; }
-            var dir = k === KEY.CH_UP || k === KEY.PAGE_UP ? 1 : -1;
+            var dir = k === KEY.PAGE_UP ? 1 : -1;
             if (f.z !== 'item') { if (dir > 0) { f.z = 'item'; f.i = 0; } }
             else { f.i = Math.max(0, Math.min(mus.items.length - 1, f.i + dir * MUS_PAGE_ROWS)); }
             musScroll();
@@ -6353,7 +4165,7 @@
         var area = $('musArea');
         if (!area) { return; }
         var msg = '';
-        if (!H.ha().token) { msg = 'Add a long-lived access token to shell-config.js (see the README) to play music from Home Assistant.'; }
+        if (!H.ha().token) { msg = signInHint('play its music'); }
         else if (!ha.connected && !mus.loadedAt) { msg = ha.authFailed ? 'Home Assistant rejected the token.' : 'Connecting to Home Assistant...'; }
         else if (mus.error) { msg = mus.error; }
         else if (!mus.loadedAt) { msg = 'Loading your music...'; }
@@ -6460,25 +4272,25 @@
             }
             if (!it.ok) { cls += ' no'; n = ''; }
             t = esc(inf.title);
-            a = it.ok ? esc(inf.artist) : 'This TV can\'t play this file';
+            a = it.ok ? esc(inf.artist) : 'This screen can\'t play this file';
             d = musDurs[it.id] ? musClock(musDurs[it.id]) : '';
         }
-        return '<div class="' + cls + '" style="top:' + (i * MUS_ROW_H) + 'px"><span class="n">' + n + '</span><span class="t">' + t +
+        return '<div class="' + cls + '" data-i="' + i + '" style="top:' + (i * MUS_ROW_H) + 'px"><span class="n">' + n + '</span><span class="t">' + t +
             '</span><span class="a">' + a + '</span><span class="d">' + d + '</span></div>';
     }
 
-    // Only the rows near the screen are in the page, so a big folder stays light on the TV.
+    // Only the rows near the screen are in the page, so a big folder stays light on the screen.
     function musRenderList() {
         var track = $('musTrack');
         if (!track) { return; }
         var on = musFocusOn() && mus.f && mus.f.z === 'item';
         var first = Math.max(0, Math.floor(mus.scrollY / MUS_ROW_H) - 1);
-        var last = Math.min(mus.items.length - 1, Math.ceil((mus.scrollY + MUS_LIST_H) / MUS_ROW_H) + 1), html = '';
+        var last = Math.min(mus.items.length - 1, Math.ceil((mus.scrollY + musListH()) / MUS_ROW_H) + 1), html = '';
         for (var i = first; i <= last; i++) { html += musRowHtml(mus.items[i], i, on && mus.f.i === i); }
         track.innerHTML = html;
         track.style.height = (mus.items.length * MUS_ROW_H) + 'px';
         track.style.transform = 'translate3d(0,' + (-mus.scrollY) + 'px,0)';
-        var more = mus.items.length * MUS_ROW_H > mus.scrollY + MUS_LIST_H + 4;
+        var more = mus.items.length * MUS_ROW_H > mus.scrollY + musListH() + 4;
         $('musList').className = (mus.scrollY > 0 ? 'fade-t' : '') + (more ? ' fade-b' : '');
     }
 
@@ -6487,9 +4299,9 @@
         if (f && f.z === 'item') {
             var top = f.i * MUS_ROW_H;
             if (top < mus.scrollY) { mus.scrollY = top; }
-            else if (top + MUS_ROW_H > mus.scrollY + MUS_LIST_H) { mus.scrollY = top + MUS_ROW_H - MUS_LIST_H; }
+            else if (top + MUS_ROW_H > mus.scrollY + musListH()) { mus.scrollY = top + MUS_ROW_H - musListH(); }
         }
-        mus.scrollY = Math.max(0, Math.min(mus.scrollY, Math.max(0, mus.items.length * MUS_ROW_H - MUS_LIST_H)));
+        mus.scrollY = Math.max(0, Math.min(mus.scrollY, Math.max(0, mus.items.length * MUS_ROW_H - musListH())));
         musRenderList();
     }
 
@@ -6509,7 +4321,7 @@
         if (!el) { return; }
         var t = musCur(), show = mus.active && !!t && (page !== P_MUS || saver.on);   // the saver hides the Music page too
         el.hidden = !show;
-        // the corner it shares: Home's wallpaper name moves up and the Library ends higher meanwhile
+        // the corner it shares: Home's wallpaper name moves up meanwhile
         if (show) { document.documentElement.classList.add('musmini'); } else { document.documentElement.classList.remove('musmini'); }
         if (!show) { return; }
         var inf = musInfo(t);
@@ -6559,17 +4371,19 @@
     // in /media/.haven (hidden from the media browser): .haven/t/<path>.jpg for the grid and
     // .haven/s/<path>.jpg, at most 1920x1080 and turned the right way up, for full screen. Opening a
     // folder asks Home Assistant to make the ones it's missing (shell_command.haven_media_folder),
-    // so only folders you browse are done. Until they're there (or without the package) the TV
+    // so only folders you browse are done. Until they're there (or without the package) the screen
     // makes its own, one photo at a time, kept in memory while Haven runs; videos show an icon.
     //
     // OK on a photo opens it full screen: Left / Right go through the folder, OK or Play runs a
-    // slideshow. Videos play in the Jellyfin player's screen (music pauses meanwhile). The
+    // slideshow. Videos play in the video player's screen (music pauses meanwhile). The
     // slideshow's pace, order and videos are chips in the page's header.
 
-    var P_MED = 7;
+    var P_MED = 6;
     var MED_ROOT = 'media-source://media_source';
-    var MED_COLS = 6, MED_TW = 268, MED_TH = 201, MED_STEP_X = 292, MED_ROW_H = 262, MED_VIEW_H = 830, MED_ROWS_SEEN = 3;
-    var MED_THUMB_CAP = 150;           // thumbnails the TV made itself (small canvases), kept in memory
+    var MED_COLS = 3, MED_TW = 300, MED_TH = 225, MED_STEP_X = 324, MED_ROW_H = 296;
+    // whole rows that fit the grid's height (see #medGrid in style.css)
+    function medRowsSeen() { return Math.max(1, Math.floor((boxH('medGrid', 830) - 16) / MED_ROW_H)); }
+    var MED_THUMB_CAP = 150;           // thumbnails the screen made itself (small canvases), kept in memory
     var MED_SECS = [3, 5, 10, 15, 30];
     var MED_CHIPS = 5;                 // Slideshow, seconds, order, videos, music
     var MED_ICON = {
@@ -6716,7 +4530,7 @@
     // ---------------------------------------------------- thumbnails
 
     function medThumbsVisible() {
-        var from = Math.max(0, (med.top - 1) * MED_COLS), to = Math.min(med.items.length, (med.top + MED_ROWS_SEEN + 2) * MED_COLS), out = [];
+        var from = Math.max(0, (med.top - 1) * MED_COLS), to = Math.min(med.items.length, (med.top + medRowsSeen() + 2) * MED_COLS), out = [];
         for (var i = from; i < to; i++) { if (med.items[i].kind !== 'dir') { out.push(med.items[i]); } }
         return out;
     }
@@ -6739,7 +4553,7 @@
 
     function medPaintThumb(el, t, it) {
         var ok = t && t.state === 'ok';
-        if (ok && t.canvas) {                       // made on the TV: the small canvas itself moves into the tile
+        if (ok && t.canvas) {                       // made here: the small canvas itself moves into the tile
             el.style.backgroundImage = '';
             el.className = 'mthumb has';
             el.innerHTML = '';
@@ -6753,7 +4567,7 @@
     }
 
     // Tiles near the screen get theirs: Home Assistant's copy if it's there (4 at a time), else
-    // the TV makes one from the photo (1 at a time).
+    // the screen makes one from the photo (1 at a time).
     function medQueueThumbs() {
         each(medThumbsVisible(), function (it) {
             if (!med.thumbs[it.id]) { med.thumbs[it.id] = { state: 'loading' }; med.queue.push(it); }
@@ -6830,7 +4644,7 @@
                     ok(c);
                 } catch (e) { bad(e); }
             };
-            img.onerror = function () { img.onload = img.onerror = null; bad(new Error('not a picture this TV can show')); };
+            img.onerror = function () { img.onload = img.onerror = null; bad(new Error('not a picture this screen can show')); };
             img.src = url;
         });
     }
@@ -6868,7 +4682,7 @@
 
     function medTurn(o) { return o === 3 || o === 4 ? 180 : o === 5 || o === 6 ? 90 : o === 7 || o === 8 ? -90 : 0; }
 
-    // How far Haven turns a picture the browser drew at w x h. The TV's browser (Chromium 56)
+    // How far Haven turns a picture the browser drew at w x h. The screen's browser (Chromium 56)
     // ignores the EXIF orientation; browsers since Chrome 81 apply it themselves, which shows as
     // the stored width and height swapped. A turned-on-its-side photo tells which this is.
     function medTurnFor(info, w, h) {
@@ -6891,7 +4705,7 @@
         var area = $('medArea');
         if (!area) { return; }
         var msg = '';
-        if (!H.ha().token) { msg = 'Add a long-lived access token to shell-config.js (see the README) to show Home Assistant\'s media.'; }
+        if (!H.ha().token) { msg = signInHint('show its media'); }
         else if (!ha.connected && !med.loadedAt) { msg = ha.authFailed ? 'Home Assistant rejected the token.' : 'Connecting to Home Assistant...'; }
         else if (med.error) { msg = med.error; }
         else if (!med.loadedAt) { msg = 'Opening the folder...'; }
@@ -6930,7 +4744,7 @@
     function medTileHtml(it, i, focused) {
         var x = (i % MED_COLS) * MED_STEP_X, y = Math.floor(i / MED_COLS) * MED_ROW_H;
         var thumb = it.kind === 'dir' ? '<div class="mthumb dir">' + MED_ICON.folder + '</div>' : '<div class="mthumb"></div>';
-        return '<div class="mtile ' + it.kind + (focused ? ' focused' : '') + '" data-id="' + medAttr(it.id) + '" style="transform:translate3d(' + x + 'px,' + y + 'px,0)">' +
+        return '<div class="mtile ' + it.kind + (focused ? ' focused' : '') + '" data-i="' + i + '" data-id="' + medAttr(it.id) + '" style="transform:translate3d(' + x + 'px,' + y + 'px,0)">' +
             thumb + '<div class="mname">' + esc(it.name) + '</div></div>';
     }
 
@@ -6939,7 +4753,7 @@
         var tr = $('medTrack');
         if (!tr) { return; }
         var on = medFocusOn() && med.f && med.f.z === 'grid', html = '';
-        var from = Math.max(0, (med.top - 1) * MED_COLS), to = Math.min(med.items.length, (med.top + MED_ROWS_SEEN + 2) * MED_COLS);
+        var from = Math.max(0, (med.top - 1) * MED_COLS), to = Math.min(med.items.length, (med.top + medRowsSeen() + 2) * MED_COLS);
         for (var i = from; i < to; i++) { html += medTileHtml(med.items[i], i, on && med.f.i === i); }
         tr.innerHTML = html;
         tr.style.transform = 'translate3d(0,' + (-med.top * MED_ROW_H) + 'px,0)';
@@ -6948,7 +4762,7 @@
             if (it && it.kind !== 'dir') { medPaintThumb(el.firstChild, med.thumbs[it.id], it); }
         });
         var g = $('medGrid'), rows = Math.ceil(med.items.length / MED_COLS);
-        g.className = (med.top > 0 ? 'fade-t' : '') + (med.top + MED_ROWS_SEEN < rows ? ' fade-b' : '');
+        g.className = (med.top > 0 ? 'fade-t' : '') + (med.top + medRowsSeen() < rows ? ' fade-b' : '');
         medQueueThumbs();
     }
 
@@ -6956,7 +4770,7 @@
         if (!med.f || med.f.z !== 'grid') { return false; }
         var row = Math.floor(med.f.i / MED_COLS), top = med.top;
         if (row < top) { top = row; }
-        if (row > top + MED_ROWS_SEEN - 1) { top = row - MED_ROWS_SEEN + 1; }
+        if (row > top + medRowsSeen() - 1) { top = row - medRowsSeen() + 1; }
         if (top === med.top) { return false; }
         med.top = top;
         return true;
@@ -7041,13 +4855,13 @@
         else if (k === KEY.LEFT) { medMoveH(-1); }
         else if (k === KEY.RIGHT) { medMoveH(1); }
         else if (k === KEY.ENTER) { medOk(); }
-        else if (k === KEY.PLAY || k === KEY.PLAYPAUSE || k === KEY.SPACE) {
+        else if (k === KEY.SPACE) {
             var it = med.f.z === 'grid' ? med.items[med.f.i] : null;
             if (med.view.length) { medOpenView(it && it.kind !== 'dir' ? med.view.indexOf(it) : 0, true); }
-        } else if (k === KEY.CH_UP || k === KEY.PAGE_UP || k === KEY.CH_DOWN || k === KEY.PAGE_DOWN) {
+        } else if (k === KEY.PAGE_UP || k === KEY.PAGE_DOWN) {
             if (med.f.z !== 'grid' || !med.items.length) { return true; }
-            var d = k === KEY.CH_UP || k === KEY.PAGE_UP ? -1 : 1;
-            med.f.i = Math.max(0, Math.min(med.items.length - 1, med.f.i + d * MED_COLS * MED_ROWS_SEEN));
+            var d = k === KEY.PAGE_UP ? -1 : 1;
+            med.f.i = Math.max(0, Math.min(med.items.length - 1, med.f.i + d * MED_COLS * medRowsSeen()));
             applyFocus();
         } else if (isBack(k)) {
             if (med.path.length > 1) { medUp(); } else { showPage(startPage()); }
@@ -7056,7 +4870,7 @@
     }
 
     // Play on the Media page runs the slideshow, not the music.
-    function medOwnsKey(k) { return mode === 'dock' && page === P_MED && tabFocus === null && (k === KEY.PLAY || k === KEY.PLAYPAUSE || k === KEY.SPACE); }
+    function medOwnsKey(k) { return mode === 'dock' && page === P_MED && tabFocus === null && k === KEY.SPACE; }
 
     // ---------------------------------------------------- full screen
 
@@ -7074,11 +4888,10 @@
             list = photos;
         }
         med.v = { list: list, i: at, slide: !!slide, layer: 0, tok: 0, timer: null, infoTimer: null, awake: null };
-        mode = 'media';
+        setMode('media');
         clearInterval(wallTimer);
         wallTimer = null;
         updateFx();
-        vpScreenSaver(false);
         med.v.awake = setInterval(function () {         // no design update in the middle of the slideshow
             try { var ev = document.createEvent('Event'); ev.initEvent('keydown', true, true); document.dispatchEvent(ev); } catch (e) { /* nothing */ }
         }, 10000);
@@ -7099,8 +4912,7 @@
         each([$('medA'), $('medB')], function (img) { img.onload = img.onerror = null; img.removeAttribute('src'); img.className = 'mvimg'; });
         $('medView').hidden = true;
         $('medCard').innerHTML = '';
-        vpScreenSaver(true);
-        mode = 'dock';
+        setMode('dock');
         if (cur) { var at = med.items.indexOf(cur); if (at >= 0) { med.f = { z: 'grid', i: at, c: 0 }; } }
         scheduleWalls();
         updateFx();
@@ -7143,7 +4955,7 @@
                 if (!med.v || tok !== v.tok) { return; }
                 if (r.copy) { med.screenOk[it.id] = false; medShow(0); return; }       // no copy after all: the photo itself
                 $('medView').className = '';
-                medShowCard(it, 'This TV can\'t show this picture');
+                medShowCard(it, 'This screen can\'t show this picture');
                 if (v.slide) { v.timer = setTimeout(function () { if (med.v && tok === v.tok) { medShow(1); } }, 1500); }
             };
             img.style.transform = '';
@@ -7169,10 +4981,11 @@
         });
     }
 
-    // Fit inside 1920x1080, turned if the photo says so.
+    // Fit inside the stage, turned if the photo says so.
     function medFit(img, turn) {
         var w = img.naturalWidth || 1, h = img.naturalHeight || 1, side = turn === 90 || turn === -90;
-        var s = Math.min(1920 / (side ? h : w), 1080 / (side ? w : h));   // as big as fits, small photos too
+        var SH = boxH('stage', 1560);
+        var s = Math.min(PAGE_W / (side ? h : w), SH / (side ? w : h));   // as big as fits, small photos too
         img.style.width = Math.round(w * s) + 'px';
         img.style.height = Math.round(h * s) + 'px';
         img.style.transform = 'translate(-50%,-50%)' + (turn ? ' rotate(' + turn + 'deg)' : '');
@@ -7200,10 +5013,10 @@
         $('medCard').innerHTML = '<div class="mcthumb"' + (t && t.state === 'ok' ? ' style="background-image:url(&quot;' + esc(t.url) + '&quot;)"' : '') + '>' +
             (it.kind === 'video' ? '<i class="mplay">' + MED_ICON.play + '</i>' : MED_ICON.photo) + '</div>' +
             '<div class="mcname">' + esc(it.name) + '</div>' +
-            '<div class="mcnote">' + esc(why || (v && v.slide && cfg.medVideos ? 'Starting...' : 'OK to play')) + '</div>';
+            '<div class="mcnote">' + esc(why || (v && v.slide && cfg.medVideos ? 'Starting...' : 'Tap to play')) + '</div>';
     }
 
-    // Plays in the Jellyfin player's screen; afterwards back here, and on with the slideshow.
+    // Plays in the video player's screen; afterwards back here, and on with the slideshow.
     function medPlayVideo(it) {
         var v = med.v;
         if (!v) { return; }
@@ -7217,11 +5030,10 @@
             var at = medSplit(it.id);
             vpOpenPlain(it.name, url, { under: under, file: at && at.dir === 'local' ? at.rel : '' }, function (ended, failed) {
                 if (!med.v) { return; }
-                mode = 'media';
+                setMode('media');
                 clearInterval(wallTimer);
                 wallTimer = null;
                 updateFx();
-                vpScreenSaver(false);
                 $('medView').hidden = false;
                 // the slideshow goes on after a video that ended or couldn't play; Back stops it
                 if (med.v.slide && (ended || failed)) { medShow(1); } else { med.v.slide = false; medShow(0); }
@@ -7236,8 +5048,8 @@
         $('medName').textContent = it.name;
         $('medMeta').textContent = (v.i + 1) + ' / ' + v.list.length + '  ·  ' + here +
             (v.slide ? '  ·  Slideshow, ' + cfg.medSecs + ' s' + (cfg.medShuffle ? ', shuffled' : '') : '');
-        $('medHint').textContent = v.slide ? 'OK or Play: pause  ·  Left / Right: previous / next  ·  Back: close'
-            : 'Left / Right: previous / next  ·  OK or Play: slideshow  ·  Back: close';
+        $('medHint').textContent = v.slide ? 'Tap: pause  ·  Swipe: previous / next  ·  ✕: close'
+            : 'Swipe: previous / next  ·  Tap: slideshow  ·  ✕: close';
         $('medInfo').className = 'show';
         clearTimeout(v.infoTimer);
         v.infoTimer = setTimeout(function () { if (med.v === v) { $('medInfo').className = ''; } }, ms || 4000);
@@ -7256,29 +5068,25 @@
 
     function onMedViewKey(k) {
         var v = med.v;
-        if (!v) { mode = 'dock'; return true; }
-        if (isBack(k) || k === KEY.EXIT || k === KEY.STOP) { medCloseView(); }
-        else if (k === KEY.LEFT || k === KEY.RW) { medShow(-1); }
-        else if (k === KEY.RIGHT || k === KEY.FF) { medShow(1); }
+        if (!v) { setMode('dock'); return true; }
+        if (isBack(k)) { medCloseView(); }
+        else if (k === KEY.LEFT) { medShow(-1); }
+        else if (k === KEY.RIGHT) { medShow(1); }
         else if (k === KEY.ENTER) {
             var it = v.list[v.i];
             if (it.kind === 'video') { medPlayVideo(it); } else { medToggleSlide(); }
         }
-        else if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE || k === KEY.SPACE) {
-            if (k === KEY.PLAY && v.slide) { medInfo(2500); }
-            else if (k === KEY.PAUSE && !v.slide) { medInfo(2500); }
-            else { medToggleSlide(); }
-        }
+        else if (k === KEY.SPACE) { medToggleSlide(); }
         else { medInfo(4000); }
         return true;
     }
 
     function medStatus() {
         return (screenOn(P_MED) ? 'shown' : 'hidden (Settings > Screens)') + ' · ' +
-            (med.musicClash ? 'music pauses for videos (the TV couldn\'t play both) · ' : '') +
-            (med.script === true ? 'thumbnails from Home Assistant' : med.script === false ? 'thumbnails made by the TV (no haven_media_folder command on Home Assistant)'
+            (med.musicClash ? 'music pauses for videos (the screen couldn\'t play both) · ' : '') +
+            (med.script === true ? 'thumbnails from Home Assistant' : med.script === false ? 'thumbnails made here (no haven_media_folder command on Home Assistant)'
                 : 'thumbnails: not asked yet') +
-            ' · ' + med.thumbOrder.length + ' made on the TV';
+            ' · ' + med.thumbOrder.length + ' made here';
     }
 
     // For checking from a browser console or the tests; signed links stay inside.
@@ -7456,7 +5264,7 @@
     }
 
     // Stills refresh only while the Cameras page shows: every 4 s with up to 4 cameras; with
-    // more, the focused one every 3 s and the rest every 12 s, so the TV isn't overloaded.
+    // more, the focused one every 3 s and the rest every 12 s, so the screen isn't overloaded.
     var camStill = { timer: null, last: {}, url: {}, loading: {} };
 
     function refreshCamStills() {
@@ -7499,12 +5307,12 @@
     var pickRow = 0, pickItems = [];
 
     function openPicker() {
-        mode = 'picker';
+        setMode('picker');
         pickRow = 0;
         $('settings').hidden = true;
         $('picker').hidden = false;
-        $('pickHint').innerHTML = 'OK to show or hide &middot; ' + (cfg.senLoc === 'controls' ? 'Sensors, lights, switches and scenes on Controls'
-            : 'Sensors on Home, lights, switches and scenes on Controls') + ', cameras on Cameras &middot; Back to close';
+        $('pickHint').innerHTML = 'Tap to show or hide &middot; ' + (cfg.senLoc === 'controls' ? 'Sensors, lights, switches and scenes on Controls'
+            : 'Sensors on Home, lights, switches and scenes on Controls') + ', cameras on Cameras &middot; &#10005; to close';
         renderPicker();
         if (ha.connected) { haDiscover(); }   // refresh the list each time the picker opens
     }
@@ -7512,7 +5320,7 @@
     function closePicker() {
         $('picker').hidden = true;
         $('settings').hidden = false;
-        mode = 'settings';
+        setMode('settings');
         haSubscribe();
         renderWidgets();
         renderSettings();
@@ -7529,7 +5337,7 @@
             var li = document.createElement('li');
             li.className = 'message';
             li.textContent = !H.ha().token
-                ? 'Add a long-lived access token to shell-config.js (see the README) to use Home Assistant widgets.'
+                ? signInHint('choose widgets')
                 : 'Home Assistant: ' + (ha.status || 'connecting') + '. The list appears once Haven is connected.';
             ul.appendChild(li);
             return;
@@ -7608,8 +5416,7 @@
         var box = $('pickList');
         var top = row.offsetTop - box.offsetTop;
         if (pickRow === 0) { box.scrollTop = 0; }
-        else if (top - 60 < box.scrollTop) { box.scrollTop = top - 60; }
-        else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) { box.scrollTop = top + row.offsetHeight - box.clientHeight; }
+        else { keepInView(box, top - 60, top + row.offsetHeight); }
     }
 
     function togglePick() {
@@ -7624,7 +5431,7 @@
                 toast('Up to ' + MAX_BUTTONS + ' lights and switches. Hide one first.', 4000);
                 return;
             }
-            if (kind === 'camera' && selectedOf('camera').length >= MAX_CAMERAS) { toast('Up to ' + MAX_CAMERAS + ' cameras in the dock. Hide one first.'); return; }
+            if (kind === 'camera' && selectedOf('camera').length >= MAX_CAMERAS) { toast('Up to ' + MAX_CAMERAS + ' cameras. Hide one first.'); return; }
             list.push(eid);
         }
         cfg.widgets = list;
@@ -7646,87 +5453,6 @@
             (gone ? ' · ' + gone + ' no longer in Home Assistant' : '');
     }
 
-    // ================================================================== dock
-
-    var tiles = [], focus = 0;
-    var dockSignature = '', dockSig0 = null;
-    var installedApps = null;   // Tizen ApplicationInformation[] once listed
-
-    function dockApps() { return cfg.dockApps || ['youtube', 'internet']; }
-
-    function installedInfo(id) {
-        if (!installedApps) { return null; }
-        for (var i = 0; i < installedApps.length; i++) { if (installedApps[i].id === id) { return installedApps[i]; } }
-        return null;
-    }
-
-    // An entry is either a built-in alias (youtube, internet) or a Tizen app ID.
-    function appDef(entry) {
-        if (APPS[entry]) { return APPS[entry]; }
-        var info = installedInfo(entry);
-        return { name: info ? info.name : entry, ids: [entry], glyph: null };
-    }
-
-    function appInfo(entry) {
-        return APPS[entry] ? H.apps.resolve(APPS[entry]) : installedInfo(entry);
-    }
-
-    function renderDock() {
-        each(tiles, function (t, i) { setFocused(t, page === 0 && tabFocus === null && sel[0] === 'dock' && i === focus); });
-        scrollDock();
-    }
-
-    // Keeps the focused tile in view when the dock is wider than the screen.
-    function scrollDock() {
-        var dock = $('dock'), track = $('dockTrack');
-        if (!track || !tiles.length) { return; }
-        var dockW = dock.clientWidth, trackW = track.offsetWidth, x;
-        if (trackW <= dockW) {
-            x = Math.round((dockW - trackW) / 2);
-        } else {
-            var t = tiles[Math.max(0, Math.min(focus, tiles.length - 1))];
-            x = Math.round(dockW / 2 - (t.offsetLeft + t.offsetWidth / 2));
-            x = Math.max(dockW - trackW, Math.min(0, x));
-        }
-        track.style.transform = 'translate3d(' + x + 'px,0,0)';
-        $('dockMoreL').className = 'dockMore' + (x < 0 ? ' show' : '');
-        $('dockMoreR').className = 'dockMore' + (x + trackW > dockW + 1 ? ' show' : '');
-    }
-
-    // Your apps in order (Settings is the gear in the toolbar). Rebuilt only when that list changes.
-    function buildDock() {
-        var items = [];
-        each(dockApps(), function (entry) {
-            var def = appDef(entry);
-            items.push({ app: entry, label: def.name, glyph: def.glyph });
-        });
-        var sig = cfg.icons + '|';
-        each(items, function (d) { sig += (d.app || d.action || d.camera) + '=' + d.label + ';'; });
-        if (sig === dockSignature) { return; }
-        dockSignature = sig;
-        var html = '';
-        each(items, function (d) {
-            var attr = d.app ? ' data-app="' + esc(d.app) + '"' : (d.camera ? ' data-camera="' + esc(d.camera) + '"' : ' data-action="' + d.action + '"');
-            var face = d.glyph ? GLYPHS[d.glyph] : '<span class="glyph mono">' + esc(monogram(d.label)) + '</span>';
-            html += '<div class="tile big' + (d.camera ? ' cam' : '') + '"' + attr + '>' +
-                '<div class="face">' + face + '</div><div class="label">' + esc(d.label) + '</div></div>';
-        });
-        $('dockTrack').innerHTML = html;
-        $('dock').className = items.length >= 5 ? 'compact' : '';
-        homeHtml = '';                                 // the sensor area changes size with the dock
-        if (dockSig0 !== (items.length > 0)) { dockSig0 = items.length > 0; renderHome(!ha.connected); applyFocus(); }
-        tiles = document.querySelectorAll('#dock .tile');
-        focus = Math.max(0, Math.min(focus, tiles.length - 1));
-        renderDock();
-        applyIcons();
-    }
-
-    function monogram(name) {
-        var words = String(name).replace(/[^A-Za-z0-9 ]/g, ' ').replace(/^\s+|\s+$/g, '').split(/\s+/);
-        if (!words[0]) { return '?'; }
-        return (words.length > 1 ? words[0].charAt(0) + words[1].charAt(0) : words[0].slice(0, 2)).toUpperCase();
-    }
-
     // ------------------------------------------------------------------ camera snapshots
 
     function snapshotUrl(eid) {
@@ -7741,9 +5467,9 @@
     //
     // script.haven_notify in Home Assistant (ha/packages/haven.yaml) puts a message into one sensor,
     // which Haven follows like any other entity: custom events are for administrators only, and the
-    // TV's user should not be one. The card shows at the top right, over films too, for as long as
+    // screen's user should not be one. The card shows at the top right, over films too, for as long as
     // the message says, and never takes a key press. A message with the same id replaces its card.
-    // The camera is a picture fetched again about every second: the TV plays one video at a time.
+    // The camera is a picture fetched again about every second: the screen plays one video at a time.
 
     var HA_NOTE = 'sensor.haven_notification';
     var NT_MAX = 2;                 // cards at once: two with a picture fill the height
@@ -7752,7 +5478,7 @@
     function ntText(v) { return v === undefined || v === null ? '' : String(v).replace(/^\s+|\s+$/g, ''); }
 
     // late: the sensor's present state, not a change just now, so the message may be an old one.
-    // Only then does the TV's clock matter.
+    // Only then does the screen's clock matter.
     function ntArrived(late) {
         var st = ha.states[HA_NOTE], a = (st && st.attributes) || {}, at = parseFloat(a.at);
         if (!(at > 0) || at === nt.seen || cfg.notify === 'off' || document.hidden) { return; }
@@ -7845,10 +5571,8 @@
 
     // ------------------------------------------------------------------ camera player
     //
-    // HA turns the camera's RTSP feed into HLS (camera/stream). The TV plays HLS with its
-    // normal video element, or with Samsung's AVPlay if that fails. If neither shows a
-    // picture, snapshots refresh every 2 seconds instead. The player that worked is
-    // remembered and tried first next time.
+    // HA turns the camera's RTSP feed into HLS (camera/stream), played by the browser's video
+    // element. If it shows no picture, snapshots refresh every 2 seconds instead.
 
     var cam = { eid: null, token: 0, player: null, snapTimer: null, hintTimer: null, lastError: '' };
 
@@ -7874,45 +5598,8 @@
                 try { v.load(); } catch (e) { /* nothing loaded */ }
                 v.hidden = true;
             }
-        },
-        avplay: {
-            available: function () { return !!(window.webapis && window.webapis.avplay); },
-            start: function (url, ok, fail) {
-                var av = window.webapis.avplay;
-                // AVPlay draws on a video plane behind the page, so the page must be see-through there.
-                avObject($('player'));
-                setAvplayMode(true);
-                try {
-                    av.open(url);
-                    av.setDisplayRect(0, 0, 1920, 1080);
-                    av.setListener({
-                        onerror: function (e) { fail('AVPlay ' + e); },
-                        onstreamcompleted: function () { setCamStatus('The camera stream ended. Press Back and try again.'); }
-                    });
-                    av.prepareAsync(function () {
-                        try { av.play(); ok(); } catch (e) { fail(e.message || String(e)); }
-                    }, function (e) { fail('AVPlay could not open the stream (' + ((e && (e.name || e.message)) || e) + ')'); });
-                } catch (e) {
-                    fail(e.message || String(e));
-                }
-            },
-            stop: function () {
-                var av = window.webapis && window.webapis.avplay;
-                if (av) {
-                    try { av.stop(); } catch (e) { /* not started */ }
-                    try { av.close(); } catch (e) { /* not opened */ }
-                }
-                setAvplayMode(false);
-            }
         }
     };
-
-    function setAvplayMode(on) {
-        var stage = $('stage');
-        stage.className = stage.className.replace(/\s*avplay-on/g, '') + (on ? ' avplay-on' : '');
-        document.documentElement.style.background = on ? 'transparent' : '';
-        document.body.style.background = on ? 'transparent' : '';
-    }
 
     function setCamStatus(msg) {
         $('camStatus').textContent = msg || '';
@@ -7921,7 +5608,7 @@
 
     function showCamHint() {
         var cams = selectedOf('camera');
-        $('camHint').textContent = 'Back to close' + (cams.length > 1 ? ' · Left / Right for the other camera' : '');
+        $('camHint').textContent = '✕ to close' + (cams.length > 1 ? ' · swipe for the other camera' : '');
         $('camHint').className = 'show';
         clearTimeout(cam.hintTimer);
         cam.hintTimer = setTimeout(function () { $('camHint').className = ''; }, 5000);
@@ -7933,8 +5620,6 @@
         cam.snapTimer = null;
         cam.player = null;
         PLAYERS.video.stop();
-        // AVPlay is open (or opening) whenever the page is in see-through mode
-        if (/avplay-on/.test($('stage').className)) { PLAYERS.avplay.stop(); }
         $('camLive').hidden = true;
     }
 
@@ -7942,7 +5627,7 @@
         musHold('camera');
         stopCamPlayback();
         var tok = cam.token;
-        mode = 'camera';
+        setMode('camera');
         updateFx();
         cam.eid = eid;
         clearInterval(wallTimer);
@@ -7963,14 +5648,13 @@
                 return;
             }
             var url = /^https?:/i.test(res.url) ? res.url : H.ha().url + res.url;
-            var order = H.get('camPlayer', 'video') === 'avplay' ? ['avplay', 'video'] : ['video', 'avplay'];
-            tryPlayers(order, 0, url, tok);
+            tryPlayers(['video'], 0, url, tok);
         });
     }
 
     function tryPlayers(order, i, url, tok) {
         if (tok !== cam.token) { return; }
-        if (i >= order.length) { snapshotMode('the TV could not play the live stream'); return; }
+        if (i >= order.length) { snapshotMode('this screen could not play the live stream'); return; }
         var name = order[i], player = PLAYERS[name], settled = false;
         if (!player.available()) { tryPlayers(order, i + 1, url, tok); return; }
         var timer = setTimeout(function () {
@@ -8024,7 +5708,7 @@
         $('player').hidden = true;
         setCamStatus('');
         cam.eid = null;
-        mode = 'dock';
+        setMode('dock');
         scheduleWalls();
         applyFocus();
         refreshCamStills();
@@ -8039,222 +5723,16 @@
         openCamera(list[(i + dir + list.length) % list.length]);
     }
 
-    // YouTube and Internet use simple glyphs unless "Tile icons" is set to App icons.
-    // Every other app shows its own icon, or its initials if it has none.
-    function applyIcons() {
-        each(tiles, function (tile) {
-            var key = tile.getAttribute('data-app');
-            if (!key) { return; }
-            var face = tile.querySelector('.face');
-            var glyph = face.querySelector('.glyph');
-            var old = face.querySelector('img');
-            var info = appInfo(key);
-            if (old) { face.removeChild(old); }
-            glyph.style.visibility = 'visible';
-            if ((APPS[key] && cfg.icons !== 'original') || !info || !info.iconPath) { return; }
-            var img = new Image();
-            img.onload = function () { glyph.style.visibility = 'hidden'; };
-            img.onerror = function () { if (img.parentNode) { face.removeChild(img); } };
-            img.src = info.iconPath.charAt(0) === '/' ? 'file://' + info.iconPath : info.iconPath;
-            face.appendChild(img);
-        });
-    }
-
-    function activateTile(t) {
-        t.className += ' pressed';
-        setTimeout(function () { t.className = t.className.replace(/\s*pressed/g, ''); }, 160);
-        if (t.getAttribute('data-action') === 'settings') { openSettings(); return; }
-        cfg.focus = focus;
-        save('focus');
-        if (t.getAttribute('data-camera')) { openCamera(t.getAttribute('data-camera')); return; }
-        var app = appDef(t.getAttribute('data-app'));
-        H.apps.launch(app, function (ok, why) {
-            if (ok) { return; }
-            toast(why === 'preview mode' ? 'Preview mode: this would open ' + app.name
-                : app.name + ' not found. Press Yellow to see installed apps.', 4000);
-        });
-    }
-
-    // ------------------------------------------------------------------ app picker
-    //
-    // "In the dock" lists your apps in dock order, "Other apps" everything else installed.
-    // OK adds or removes. Right on a dock app picks it up, Up / Down moves it, OK drops it.
-
-    var appsRow = 0, appsItems = [], appsMoving = null, appsReturn = 'dock';
-
-    // The dock entry for an installed app: the built-in alias if it is YouTube or Internet.
-    function entryFor(info) {
-        for (var k in APPS) {
-            if (APPS.hasOwnProperty(k)) {
-                var r = H.apps.resolve(APPS[k]);
-                if (r && r.id === info.id) { return k; }
-            }
-        }
-        return info.id;
-    }
-
-    function openApps() {
-        appsReturn = mode === 'settings' ? 'settings' : 'dock';
-        mode = 'apps';
-        appsRow = 0;
-        appsMoving = null;
-        $('settings').hidden = true;
-        $('apps').hidden = false;
-        renderApps();
-        H.apps.list(function (list) {
-            if (list) { installedApps = list; }
-            if (mode === 'apps') { renderApps(); }
-        });
-    }
-
-    function closeApps() {
-        appsMoving = null;
-        $('apps').hidden = true;
-        if (appsReturn === 'settings') {
-            $('settings').hidden = false;
-            mode = 'settings';
-            renderSettings();
-        } else {
-            mode = 'dock';
-            renderDock();
-        }
-    }
-
-    // focusEntry: the item to focus after re-rendering (default: the one focused now).
-    function renderApps(focusEntry) {
-        var ul = $('appsList'), keep = focusEntry !== undefined ? focusEntry : appsItems[appsRow];
-        var inDock = dockApps();
-        ul.innerHTML = '';
-        appsItems = [];
-        $('appsCount').textContent = inDock.length + (inDock.length === 1 ? ' app' : ' apps') + ' in the dock';
-        $('appsHint').innerHTML = appsMoving
-            ? 'Up / Down to move &middot; OK to drop it here'
-            : 'OK to add or remove &middot; Right on an app in the dock to move it &middot; Back to close';
-
-        function section(title) {
-            var h = document.createElement('li');
-            h.className = 'section';
-            h.textContent = title;
-            ul.appendChild(h);
-        }
-        function item(entry, info, checked, pos) {
-            var li = document.createElement('li');
-            li.className = 'item' + (checked ? ' checked' : '') + (appsMoving === entry ? ' moving' : '');
-            li.setAttribute('data-entry', entry);
-            li.innerHTML = '<span class="box"></span><span class="name"></span><span class="where"></span><span class="val"></span>';
-            li.children[1].textContent = info ? info.name : appDef(entry).name;
-            li.children[2].textContent = info ? info.id : (H.isTV ? 'not installed' : '');
-            li.children[3].textContent = pos ? (appsMoving === entry ? '↕ ' : '') + pos : '';
-            ul.appendChild(li);
-            appsItems.push(entry);
-        }
-
-        section('In the dock');
-        if (!inDock.length) {
-            var none = document.createElement('li');
-            none.className = 'message';
-            none.textContent = 'No apps yet. Add some from the list below.';
-            ul.appendChild(none);
-        }
-        each(inDock, function (entry, i) { item(entry, appInfo(entry), true, String(i + 1)); });
-
-        if (!installedApps) {
-            var msg = document.createElement('li');
-            msg.className = 'message';
-            msg.textContent = H.isTV ? 'Loading installed apps…' : 'Preview mode: the list of installed apps only exists on the TV.';
-            ul.appendChild(msg);
-        } else {
-            var used = {}, others = [];
-            each(inDock, function (entry) { var inf = appInfo(entry); used[inf ? inf.id : entry] = true; });
-            each(installedApps, function (inf) {
-                if (inf.show === false || SELF_ID.test(inf.id) || used[inf.id]) { return; }
-                others.push(inf);
-            });
-            others.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-            section('Other apps');
-            each(others, function (inf) { item(entryFor(inf), inf, false, ''); });
-        }
-
-        var k = appsItems.indexOf(keep);
-        appsRow = k >= 0 ? k : Math.max(0, Math.min(appsRow, appsItems.length - 1));
-        moveApps(0);
-    }
-
-    function moveApps(dir) {
-        var items = $('appsList').querySelectorAll('li.item');
-        if (!items.length) { return; }
-        appsRow = Math.max(0, Math.min(items.length - 1, appsRow + dir));
-        each(items, function (li, i) { setFocused(li, i === appsRow); });
-        var box = $('appsList'), r = items[appsRow];
-        var top = r.offsetTop - box.offsetTop;
-        if (appsRow === 0) { box.scrollTop = 0; }
-        else if (top - 60 < box.scrollTop) { box.scrollTop = top - 60; }
-        else if (top + r.offsetHeight > box.scrollTop + box.clientHeight) { box.scrollTop = top + r.offsetHeight - box.clientHeight; }
-    }
-
-    function saveDockApps(list) {
-        cfg.dockApps = list;
-        save('dockApps');
-        buildDock();
-    }
-
-    function toggleApp() {
-        var entry = appsItems[appsRow];
-        if (!entry) { return; }
-        var list = dockApps().slice(0), i = list.indexOf(entry);
-        // The app moves to the other section; keep the focus where you were instead of
-        // following it, so several apps can be ticked in a row.
-        var inDock = i >= 0, next = null, k;
-        for (k = appsRow + 1; k < appsItems.length && next === null; k++) {
-            if ((list.indexOf(appsItems[k]) >= 0) === inDock) { next = appsItems[k]; }
-        }
-        for (k = appsRow - 1; k >= 0 && next === null; k--) {
-            if ((list.indexOf(appsItems[k]) >= 0) === inDock) { next = appsItems[k]; }
-        }
-        if (inDock) { list.splice(i, 1); } else { list.push(entry); }
-        saveDockApps(list);
-        renderApps(next !== null ? next : entry);
-    }
-
-    function shiftApp(dir) {
-        var list = dockApps().slice(0), i = list.indexOf(appsMoving), j = i + dir;
-        if (i < 0 || j < 0 || j >= list.length) { return; }
-        list[i] = list[j];
-        list[j] = appsMoving;
-        appsRow += dir;
-        saveDockApps(list);
-        renderApps();
-    }
-
-    function onAppsKey(k) {
-        if (appsMoving) {
-            if (k === KEY.UP) { shiftApp(-1); }
-            else if (k === KEY.DOWN) { shiftApp(1); }
-            else if (k === KEY.ENTER || k === KEY.LEFT || isBack(k)) { appsMoving = null; renderApps(); }
-            return true;
-        }
-        if (k === KEY.UP) { moveApps(-1); }
-        else if (k === KEY.DOWN) { moveApps(1); }
-        else if (k === KEY.ENTER) { toggleApp(); }
-        else if (k === KEY.RIGHT) {
-            var entry = appsItems[appsRow];
-            if (entry && dockApps().indexOf(entry) >= 0 && dockApps().length > 1) { appsMoving = entry; renderApps(); }
-        } else if (isBack(k)) { closeApps(); }
-        else { return false; }
-        return true;
-    }
-
     // ------------------------------------------------------------------ Settings > Screens
     //
     // Which screens you slide between, and their order. OK shows or hides one; Right picks it up,
-    // Up / Down move it, OK drops it. Home is a screen like the others: hidden, the app dock goes
-    // with it. The first screen shown is where Haven opens and where Back leads. At least one
+    // Up / Down move it, OK drops it. Home is a screen like the others. The first screen shown is where Haven opens and where Back leads. At least one
     // screen stays on.
 
     var scr = { row: 0, moving: null };
 
     function openScreens() {
-        mode = 'screens';
+        setMode('screens');
         scr.row = 0;
         scr.moving = null;
         $('settings').hidden = true;
@@ -8266,16 +5744,14 @@
         scr.moving = null;
         $('screens').hidden = true;
         $('settings').hidden = false;
-        mode = 'settings';
+        setMode('settings');
         renderSettings();
     }
 
     function renderScreens() {
         var list = screensList(), html = '';
         each(list, function (p, i) {
-            var note = p === startPage() ? 'opens first, Back leads here'
-                : p === P_LIB && !jfSignedIn() ? 'appears once you sign in to Jellyfin'
-                : p === P_HOME && !screenOn(p) ? 'hidden with its app dock'
+            var note = p === startPage() ? 'Haven opens here'
                 : p === P_MUS ? 'songs from Home Assistant\'s media folder'
                 : p === P_MED ? 'photos and videos from Home Assistant\'s media folder'
                 : p === P_EN ? (en.known ? 'today\'s energy from Home Assistant' : 'appears once Home Assistant has an Energy dashboard') : '';
@@ -8285,7 +5761,7 @@
         });
         $('scrList').innerHTML = html;
         $('scrHint').innerHTML = scr.moving !== null ? 'Up / Down to move &middot; OK to drop it here'
-            : 'OK to show or hide &middot; Right to move it &middot; Back to close';
+            : 'Tap a screen to show or hide it &middot; tap its number to move it up &middot; &#10005; to close';
     }
 
     function saveScreens(list, off) {
@@ -8293,7 +5769,7 @@
         cfg.screensOff = off;
         save('screens');
         save('screensOff');
-        libPagesUpdate();
+        pagesUpdate();
     }
 
     function onScreensKey(k) {
@@ -8321,824 +5797,10 @@
         return true;
     }
 
-    // ------------------------------------------------------------------ TV backlight
-    //
-    // An addressable LED strip behind the TV that follows what is on screen. Haven talks to its
-    // controller directly: an ESP32 with esp32/haven_backlight, or WLED 16 or newer, both over a
-    // WebSocket (ws://<address>/ws) with DDP packets, some 12 times a second while colours move.
-    //
-    // Everything is first reduced to a ring of 50 zones along the edge of the picture (sRGB):
-    //   0-15 top (left to right), 16-24 right (top to bottom), 25-40 bottom (left to right),
-    //   41-49 left (top to bottom)
-    // then spread over however many LEDs there are. Where the ring comes from:
-    //   films, videos   haven_backlight.py on Home Assistant reads the file a few minutes ahead (the
-    //                   TV's own player doesn't let an app see its picture); for Jellyfin titles it can't
-    //                   reach, Jellyfin's trickplay pictures; else the colours of the cover
-    //   photos, wallpapers   the picture itself, read small
-    //   my colour       Settings > TV backlight
-
-    var BL_T = 16, BL_S = 9, BL_Z = 50, BL_W = 64, BL_H = 36, BL_DEEP_Y = 6, BL_DEEP_X = 8, BL_DARK = 24;
-    var BL_MAX = 600, BL_CHUNK = 460;              // LEDs in all; LEDs per message (WLED takes 1428 bytes)
-    var BL_TICK = 80, BL_IDLE = 400, BL_ALIVE = 1000;   // ms: colours moving, nothing moving, resend at least
-    var BL_LEAD = 0.15;                            // s: films are read slightly ahead, for the way to the strip
-    var BL_HOLD = 240;                             // minutes "Other apps" keeps My colour on
-    var BL_WALLS = {                               // the built-in wallpapers, worked out beforehand
-        'img/wall-01.jpg': '212d48232f4c26314f2934532c3857323d5b394361424a674a516c5056705157704e546d474e673d455f343c572c344f29324b454b6963658791849daa94a3827997524e6d1d1f340c0e19' +
-            '1315241214221315251315251416271517281315251113230f12200f12200e111f1114231315241012201012200f111e1d2944313b5c474c756c64849c8290897f9c534e6e22243a0e0f1b',
-        'img/wall-02.jpg': '1d3a5426445f30506b3959763e5f7c3c5d7b3456752b4d6c2345631d3f5d193b5918395617375416355115334e14304a112c451e4260305c7f7296b073899e2a404e1d33432a3d4b15242f' +
-            '212e3924313c1a2e3c192f3e1a30401a3041193040182f3f172e3e22344227364221323f1b2e3c15293822303b1527341e39522d516f4a7393adbfcd657a8f2a404f1d34442739471d2933',
-        'img/wall-03.jpg': 'a3aea9b0bbb6bdc9c2cad6ced7e3d9e2eee4ebf6eceff9f0eff9f0ebf6ece2eee4d7e3d9cad6cebdc9c2afbcb6a3afa9a7b3adafbcb6b1c0b9afc0b898aba46c827c4f615c283432242b2a' +
-            '202827283230202927212a28212a29242d2b2a3533232c2b2d3735242d2c27312f2c3634222b29212a28242d2b202827a7b2adafbcb5b1c0b9aec0b8a3b5ae738882475a562b3835252c2b',
-        'img/wall-04.jpg': '1a29401f2a48222f4f243556273f60254562245065215463184b5016474a154345143c4015333d16283a1a263f1f274612182e284b672290841a6a6007182a091e2f0a212f102029070c0f' +
-            '090f130a1014070d100b1217090f13080f130b13170c151a0c141a0c151b0d161c0b13180c141a0a10140c151a0a111512192d2c566f259d8d134e4d07182a091f2f0a212f17262f05090c',
-        'img/wall-05.jpg': '4b64814e6887516d8c54709156739457759758769959779a59779a5a789a5c799a5e79995d7897597391526c8a4c6682446284727e8ba79b91dcb994f5d19daa7a54764e334d3522261910' +
-            '3222163323163021152f20142f1f143422163a2719422d1d3c291a3524173322163926183524173323162f20153021154260836c7787978d87c2a384d2a67b936140775034533924281b11',
-        'img/wall-06.jpg': '2421412622442824472b26492f284c332d503930543c33563c3356393054342c502e294c2b2649282447262244242141201e3e362b514f38648c5569d07d6c5f5a6a252f4c161d310a0e1b' +
-            '0c111f0d12210f1423101525121727151929171b2a181c2b191c2b171b2a151a291217271015250f14230d12210c111f201e3e362b514f38648c5469aa6461333b5c252f4c161d310a0e1b'
-    };
-    var BL_PRESETS = [['Warm white', 28, 60], ['Soft white', 30, 30], ['White', 0, 0], ['Red', 0, 100], ['Orange', 20, 100],
-        ['Amber', 35, 100], ['Yellow', 55, 100], ['Green', 120, 100], ['Teal', 165, 100], ['Cyan', 185, 100], ['Blue', 225, 100],
-        ['Indigo', 255, 100], ['Purple', 280, 100], ['Magenta', 305, 100], ['Pink', 330, 70]];
-    var BL_SIZES = [24, 27, 32, 40, 42, 43, 48, 49, 50, 55, 58, 60, 65, 70, 75, 77, 83, 85, 98, 100];
-
-    var bl = { ws: null, open: false, info: null, status: '', retry: 2000, retryTimer: null, openedAt: 0, clearAt: 0,
-               timer: null, at: 0, cur: null, sent: null, sentAt: 0, frames: 0, sig: '', leds: null, lut: null, lutSig: '',
-               still: null, stills: {}, stillKeys: [], film: null, script: null, row: 1, out: null, from: '' };
-
-    function blNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
-    // ---------------------------------------------------- the strip
-
-    // Haven's guess for a strip 4 cm in from the edges, from the TV's size and the LEDs per metre
-    function blCount() {
-        var cm = cfg.blSize * 2.54, w = cm * 0.8716 - 8, h = cm * 0.4903 - 8, bottom = cfg.blBottom;
-        cfg.blTop = Math.max(1, Math.floor(w / 100 * cfg.blDens + 0.0001));
-        cfg.blSide = Math.max(1, Math.floor(h / 100 * cfg.blDens + 0.0001));
-        cfg.blBottom = bottom ? cfg.blTop : 0;
-        blFit();
-    }
-
-    function blTotal() { return cfg.blTop + 2 * cfg.blSide + cfg.blBottom; }
-
-    // A total alone: divided over the edges of a 16:9 screen (three edges when the bottom has none)
-    function blSpread(total) {
-        var three = !cfg.blBottom;
-        total = blNum(Math.round(total), 4, BL_MAX);
-        cfg.blSide = Math.max(1, Math.round(total * 9 / (three ? 34 : 50)));
-        var rest = total - 2 * cfg.blSide;
-        cfg.blTop = three ? rest : Math.ceil(rest / 2);
-        cfg.blBottom = three ? 0 : Math.floor(rest / 2);
-    }
-
-    function blFit() { if (blTotal() > BL_MAX) { blSpread(BL_MAX); } }
-
-    function blSaveCounts() { each(['blSize', 'blDens', 'blTop', 'blSide', 'blBottom'], save); }
-
-    // Every LED in strip order: { s: side (0 top, 1 right, 2 bottom, 3 left), i: place on that side
-    // (left to right, or top to bottom), n: LEDs on that side }. Seen from the front.
-    function blLeds() {
-        var sig = [cfg.blTop, cfg.blSide, cfg.blBottom, cfg.blFirst, cfg.blDir].join();
-        if (bl.leds && bl.sig === sig) { return bl.leds; }
-        var ring = [], i, at = { tl: 0, tr: 1, br: 2, bl: 3 }[cfg.blFirst] || 0, sides = [], n;
-        // clockwise from the top left corner
-        n = cfg.blTop; for (i = 0, sides[0] = []; i < n; i++) { sides[0].push({ s: 0, i: i, n: n }); }
-        n = cfg.blSide; for (i = 0, sides[1] = []; i < n; i++) { sides[1].push({ s: 1, i: i, n: n }); }
-        n = cfg.blBottom; for (i = n - 1, sides[2] = []; i >= 0; i--) { sides[2].push({ s: 2, i: i, n: n }); }
-        n = cfg.blSide; for (i = n - 1, sides[3] = []; i >= 0; i--) { sides[3].push({ s: 3, i: i, n: n }); }
-        for (i = 0; i < 4; i++) { ring = ring.concat(sides[(at + i) % 4]); }   // starts at the chosen corner
-        if (cfg.blDir === 'ccw') { ring.reverse(); }                           // the same corner, the other way round
-        bl.sig = sig;
-        bl.leds = ring;
-        return ring;
-    }
-
-    // The part of a ring next to one LED: an average when an LED covers several zones, else a blend of two
-    function blAt(ring, led, out) {
-        var first = [0, BL_T, BL_T + BL_S, 2 * BL_T + BL_S][led.s], nz = led.s % 2 ? BL_S : BL_T, c, z;
-        if (led.n < nz) {
-            var a = led.i * nz / led.n, b = (led.i + 1) * nz / led.n;
-            for (c = 0; c < 3; c++) {
-                var sum = 0;
-                for (z = Math.floor(a); z < b && z < nz; z++) { sum += ring[(first + z) * 3 + c] * (Math.min(b, z + 1) - Math.max(a, z)); }
-                out[c] = sum / (b - a);
-            }
-            return;
-        }
-        var p = blNum((led.i + 0.5) * nz / led.n - 0.5, 0, nz - 1), z0 = Math.floor(p), z1 = Math.min(nz - 1, z0 + 1), f = p - z0;
-        for (c = 0; c < 3; c++) { out[c] = ring[(first + z0) * 3 + c] * (1 - f) + ring[(first + z1) * 3 + c] * f; }
-    }
-
-    function blHsv(h, s) {
-        s /= 100;
-        function f(n) { var k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }
-        return [f(5), f(3), f(1)];
-    }
-
-    function blFlat(rgb) { var r = [], i; for (i = 0; i < BL_Z; i++) { r.push(rgb[0], rgb[1], rgb[2]); } return r; }
-    function blMine() { return blFlat(blHsv(cfg.blHue, cfg.blSat)); }
-
-    // ---------------------------------------------------- the connection
-
-    // What was typed -> host or host:port ('' when it can't be an address)
-    function blHost(v) {
-        v = String(v || '').replace(/\s+/g, '').replace(/^(https?|wss?):\/\//i, '').replace(/\/.*$/, '');
-        return /^[a-z0-9]([a-z0-9.\-]*[a-z0-9])?(:\d{1,5})?$/i.test(v) ? v : '';
-    }
-
-    function blConnect() {
-        clearTimeout(bl.retryTimer);
-        bl.retryTimer = null;
-        if (bl.ws || !cfg.bl || document.hidden) { return; }
-        if (!cfg.blHost) { bl.status = 'no address set'; return; }
-        var ws;
-        bl.status = bl.status || 'connecting';
-        try { ws = new WebSocket('ws://' + cfg.blHost + '/ws'); } catch (e) { bl.status = 'can\'t use this address'; return; }
-        ws.binaryType = 'arraybuffer';
-        bl.ws = ws;
-        bl.info = null;
-        bl.open = false;
-        // a switched-off controller answers nothing at all: don't wait minutes for the TV to notice
-        var giveUp = setTimeout(function () { if (bl.ws === ws && !bl.open) { blDrop('no answer'); } }, 8000);
-        ws.onopen = function () {
-            clearTimeout(giveUp);
-            if (bl.ws !== ws) { return; }
-            bl.open = true;
-            bl.openedAt = bl.clearAt = Date.now();
-            bl.status = 'connected';
-            bl.sent = null;
-            blPanelTick();
-        };
-        ws.onmessage = function (ev) {
-            if (bl.ws !== ws || typeof ev.data !== 'string' || ev.data.indexOf('"info"') < 0) { return; }
-            var d;
-            try { d = JSON.parse(ev.data); } catch (e) { return; }
-            if (!d || !d.info || bl.info) { return; }
-            bl.info = { brand: String(d.info.brand || ''), ver: String(d.info.ver || ''), leds: (d.info.leds && d.info.leds.count) || 0 };
-            bl.retry = 2000;
-            if (blWled() && H.get('blHeld', false)) {       // My colour was left on for another app
-                H.set('blHeld', false);
-                blText({ on: false, nl: { on: false } });
-            }
-            blPanelTick();
-        };
-        ws.onclose = function () { clearTimeout(giveUp); if (bl.ws === ws) { blDrop(bl.open ? 'connection lost' : 'no answer'); } };
-        ws.onerror = function () { /* onclose follows */ };
-    }
-
-    function blWled() { return !!bl.info && /wled/i.test(bl.info.brand); }
-    // Older ones take colours over UDP only, which a TV app can't send
-    function blTooOld() { return blWled() && parseInt(bl.info.ver, 10) < 16; }
-    function blReady() { return bl.open && !!bl.ws && !blTooOld(); }
-
-    function blDrop(why) {
-        var ws = bl.ws;
-        bl.ws = null;
-        bl.open = false;
-        bl.info = null;
-        bl.status = why;
-        if (ws) { try { ws.close(); } catch (e) { /* closed already */ } }
-        clearTimeout(bl.retryTimer);
-        if (cfg.bl && cfg.blHost && !document.hidden) {
-            bl.retryTimer = setTimeout(blConnect, bl.retry);
-            bl.retry = Math.min(bl.retry * 2, 30000);
-        }
-        blPanelTick();
-    }
-
-    function blText(o) { try { bl.ws.send(JSON.stringify(o)); } catch (e) { /* the connection is going */ } }
-
-    // LEDs as [r, g, b, r, g, b ...] in DDP packets, the first byte says so (2)
-    function blSend(px) {
-        var n = px.length / 3, at = 0;
-        while (at < n) {
-            var k = Math.min(BL_CHUNK, n - at), len = k * 3, off = at * 3, m = new Uint8Array(11 + len);
-            m[0] = 2;
-            m[1] = 0x40 | (at + k >= n ? 1 : 0);          // version 1; push: show it now
-            m[3] = 0x0B;                                  // RGB, 8 bits each
-            m[4] = 1;
-            m[5] = off >>> 24; m[6] = (off >>> 16) & 255; m[7] = (off >>> 8) & 255; m[8] = off & 255;
-            m[9] = len >> 8; m[10] = len & 255;
-            m.set(px.slice(off, off + len), 11);
-            try { bl.ws.send(m.buffer); } catch (e) { return; }
-            at += k;
-        }
-        bl.frames++;
-    }
-
-    // ---------------------------------------------------- colours of a picture
-
-    // Rows and columns of black around a picture (film bars), alike on both sides. `cells`: where
-    // in the sheet the pictures are; they are judged together, so one dark scene isn't a bar.
-    function blBars(px, stride, cells) {
-        var rows = [], cols = [], x, y, i;
-        for (y = 0; y < BL_H; y++) { rows.push(0); }
-        for (x = 0; x < BL_W; x++) { cols.push(0); }
-        each(cells, function (c) {
-            for (y = 0; y < BL_H; y++) {
-                i = ((c[1] + y) * stride + c[0]) * 4;
-                for (x = 0; x < BL_W; x++, i += 4) {
-                    var m = Math.max(px[i], px[i + 1], px[i + 2]);
-                    if (m > rows[y]) { rows[y] = m; }
-                    if (m > cols[x]) { cols[x] = m; }
-                }
-            }
-        });
-        function edge(l) {
-            var n = 0, most = Math.floor(l.length / 4);
-            while (n <= most && l[n] < BL_DARK && l[l.length - 1 - n] < BL_DARK) { n++; }
-            return n > most || !n ? 0 : n + 1;
-        }
-        return [edge(cols), edge(rows)];
-    }
-
-    function blRing(px, stride, cx, cy, bars) {
-        var x0 = bars[0], y0 = bars[1], w = BL_W - 2 * x0, h = BL_H - 2 * y0, out = [], z;
-        function mean(xa, xb, ya, yb) {
-            var r = 0, g = 0, b = 0, n = (xb - xa) * (yb - ya), x, y;
-            for (y = ya; y < yb; y++) {
-                var i = ((cy + y) * stride + cx + xa) * 4;
-                for (x = xa; x < xb; x++, i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
-            }
-            out.push(r / n, g / n, b / n);
-        }
-        function X(z) { return x0 + Math.floor(z * w / BL_T); }
-        function Y(z) { return y0 + Math.floor(z * h / BL_S); }
-        for (z = 0; z < BL_T; z++) { mean(X(z), X(z + 1), y0, y0 + BL_DEEP_Y); }
-        for (z = 0; z < BL_S; z++) { mean(x0 + w - BL_DEEP_X, x0 + w, Y(z), Y(z + 1)); }
-        for (z = 0; z < BL_T; z++) { mean(X(z), X(z + 1), y0 + h - BL_DEEP_Y, y0 + h); }
-        for (z = 0; z < BL_S; z++) { mean(x0, x0 + BL_DEEP_X, Y(z), Y(z + 1)); }
-        return out;
-    }
-
-    function blGet(url, type) {
-        return new Promise(function (ok, bad) {
-            var x = new XMLHttpRequest();
-            try { x.open('GET', url, true); } catch (e) { bad(e); return; }
-            x.responseType = type;
-            x.timeout = 15000;
-            x.onload = function () { if ((x.status >= 200 && x.status < 300) || (x.status === 0 && x.response)) { ok(x.response); } else { bad(new Error('HTTP ' + x.status)); } };
-            x.onerror = function () { bad(new Error('no connection')); };
-            x.ontimeout = function () { bad(new Error('timed out')); };
-            x.send();
-        });
-    }
-
-    // A picture whose pixels may be read. One loaded straight into an <img> from another address may
-    // only be shown, so it is downloaded first and handed over as a data: address, which always may.
-    function blPicture(url) {
-        return blGet(url, 'blob').then(function (blob) {
-            return new Promise(function (ok, bad) {
-                var fr = new FileReader();
-                fr.onerror = function () { bad(new Error('unreadable')); };
-                fr.onload = function () {
-                    var img = new Image();
-                    img.onload = function () { img.onload = img.onerror = null; ok(img); };
-                    img.onerror = function () { img.onload = img.onerror = null; bad(new Error('not a picture')); };
-                    img.src = fr.result;
-                };
-                fr.readAsDataURL(blob);
-            });
-        });
-    }
-
-    function blPixels(img, w, h) {
-        var c = document.createElement('canvas'), g;
-        c.width = w; c.height = h;
-        g = c.getContext('2d');
-        g.imageSmoothingEnabled = true;
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(img, 0, 0, w, h);
-        return g.getImageData(0, 0, w, h).data;
-    }
-
-    // The ring of a still picture: undefined until it's there, null if it can't be had. `key` names
-    // it, urls are tried in turn.
-    function blStill(key, urls) {
-        if (bl.stills[key]) { return bl.stills[key] === 'none' ? null : bl.stills[key]; }
-        if (bl.still === key) { return undefined; }             // on its way
-        bl.still = key;
-        function keep(v) {
-            bl.stills[key] = v;
-            bl.stillKeys.push(key);
-            if (bl.stillKeys.length > 40) { delete bl.stills[bl.stillKeys.shift()]; }
-            if (bl.still === key) { bl.still = null; }
-        }
-        (function next(i) {
-            if (i >= urls.length) { keep('none'); return; }
-            blPicture(urls[i]).then(function (img) { return blRing(blPixels(img, BL_W, BL_H), BL_W, 0, 0, [0, 0]); })
-                .then(keep, function () { next(i + 1); });
-        }(0));
-        return undefined;
-    }
-
-    function blHex(hex) { var r = [], i; for (i = 0; i < hex.length; i += 2) { r.push(parseInt(hex.substr(i, 2), 16)); } return r; }
-
-    function blWallRing() {
-        var w = wallShown;
-        if (!w) { return undefined; }
-        if (BL_WALLS[w.src]) {
-            if (typeof BL_WALLS[w.src] === 'string') { BL_WALLS[w.src] = blHex(BL_WALLS[w.src]); }
-            return BL_WALLS[w.src];
-        }
-        // online photos come in any size: a small one says enough
-        var small = w.src.replace(/^(https:\/\/images\.pexels\.com\/.*[?&])w=1920&h=1080$/, '$1w=192&h=108').replace(/\/1920px-/, '/330px-');
-        return blStill('w:' + w.src, small !== w.src ? [small, w.src] : [w.src]);
-    }
-
-    function blPhotoRing() {
-        var v = med.v, it = v && v.list[v.i];
-        if (!it) { return null; }
-        var t = med.thumbs[it.id], img = $('medView').querySelector('.mvimg.on'), urls = [];
-        if (t && t.state === 'ok' && t.url && !t.tv) { urls.push(t.url); }
-        else if (t && t.state === 'loading') { return undefined; }
-        if (!urls.length && it.kind === 'photo') {
-            if (!img || !img.src) { return undefined; }              // the photo itself, once it's on screen
-            urls.push(img.src);
-        }
-        return urls.length ? blStill('m:' + it.id, urls) : null;
-    }
-
-    // ---------------------------------------------------- films and videos
-
-    function blFilmKey() { return vp.plain ? 'm:' + vp.plain.file : 'j:' + (vp.item && vp.item.Id); }
-
-    // The ring for right now (undefined: none yet, null: none to be had)
-    function blFilmRing() {
-        var key = blFilmKey(), f = bl.film;
-        if (!f || f.key !== key) {
-            f = bl.film = { key: key, from: '', why: '', step: 'new', id: '', len: 20, segs: {}, since: 0, askedAt: 0, tp: null, tiles: {} };
-        }
-        if (f.step === 'new' && vp.engine) { blFilmStart(f); }
-        var t = Math.max(0, vp.pos);
-        if (vp.started && vp.engine && !vp.paused && !vp.buffering && vp.seek === null && !vp.seeking) { t = vp.engine.time() || t; t += BL_LEAD; }
-        var ring = f.from === 'ha' ? blPartRing(f, t) : f.from === 'trickplay' ? blTileRing(f, t) : null;
-        if (ring) { f.last = ring; }
-        return ring || f.last || blCover();
-    }
-
-    function blFilmStart(f) {
-        var path = vp.plain ? vp.plain.file : (vp.source && vp.source.Path) || '';
-        f.step = 'ask';
-        if (vp.plain ? !path : path.charAt(0) !== '/') { blFilmNext(f, vp.plain ? 'not in Home Assistant\'s media folder' : 'the film\'s file isn\'t on Home Assistant'); return; }
-        f.path = path;
-        blAsk(f, vp.pos);
-    }
-
-    // Tell Home Assistant where playback is: it answers at once and works a few minutes ahead.
-    function blAsk(f, t) {
-        f.askedAt = Date.now();
-        f.askedPart = Math.floor(t / f.len);
-        if (bl.script === false) { blFilmNext(f, 'haven_backlight isn\'t set up on Home Assistant'); return; }
-        haSend('call_service', { domain: 'shell_command', service: 'haven_backlight', return_response: true,
-            service_data: { file: encodeURIComponent(f.path).replace(/'/g, '%27'), at: Math.floor(t) } }, function (ok, res, err) {
-            if (bl.film !== f) { return; }
-            if (!ok) {
-                if (err && /not_found|not found/i.test((err.code || '') + ' ' + (err.message || ''))) { bl.script = false; }
-                if (f.from !== 'ha') { blFilmNext(f, bl.script === false ? 'haven_backlight isn\'t set up on Home Assistant' : (err && err.message) || 'Home Assistant didn\'t answer'); }
-                return;
-            }
-            bl.script = true;
-            var a = null, r = res && res.response;
-            try { a = JSON.parse(r.stdout); } catch (e) { /* the script failed: stderr says why */ }
-            if (!a || !a.ok) { blFilmNext(f, (a && a.why) || (r && r.stderr ? 'haven_backlight failed on Home Assistant' : 'no answer from haven_backlight')); return; }
-            if (!f.from) { f.from = 'ha'; f.since = Date.now(); }
-            f.id = a.id;
-            f.len = a.seg || 20;
-        });
-    }
-
-    // Colours from the file aren't to be had: Jellyfin's preview pictures, else the cover's.
-    function blFilmNext(f, why) {
-        if (f.step === 'next') { return; }
-        f.step = 'next';
-        f.from = '';
-        f.why = why;
-        if (vp.plain || !vp.source) { f.from = 'cover'; return; }
-        var id = vp.item.Id, ms = vp.source.Id;
-        jfRequest('GET', '/Items/' + id, { query: { userId: jf.userId, fields: 'Trickplay' } }).then(function (it) {
-            var all = (it && it.Trickplay) || {}, sizes = all[ms] || all[keys(all)[0]] || {}, best = null;
-            each(keys(sizes), function (k) { if (!best || +k < +best) { best = k; } });
-            var s = best && sizes[best];
-            if (!s || !(s.Interval > 0) || !(s.TileWidth > 0) || !(s.TileHeight > 0)) { f.from = 'cover'; f.why += '; no trickplay pictures in Jellyfin'; return; }
-            f.tp = { id: id, ms: ms, w: best, cols: s.TileWidth, rows: s.TileHeight, n: s.ThumbnailCount || 0, sec: s.Interval / 1000 };
-            f.from = 'trickplay';
-        }, function () { f.from = 'cover'; });
-    }
-
-    function blBlend(a, b, k) {
-        if (!a || !b || k <= 0) { return a || b; }
-        var out = [], i;
-        for (i = 0; i < BL_Z * 3; i++) { out.push(a[i] + (b[i] - a[i]) * k); }
-        return out;
-    }
-
-    // From Home Assistant: parts of 20 s, downloaded as playback gets near them
-    function blPartRing(f, t) {
-        var n = Math.floor(t / f.len), now = Date.now(), got = 0;
-        each([n, n + 1], function (k) {
-            var s = f.segs[k];
-            if (s && (s.data || s.loading || now < s.again)) { return; }
-            if (vp.dur && k * f.len >= vp.dur) { return; }
-            s = f.segs[k] = { loading: true };
-            blGet(H.base() + 'backlight/' + f.id + '/' + k + '.bin?v=' + now, 'arraybuffer').then(function (buf) {
-                var b = new Uint8Array(buf);
-                s.loading = false;
-                if (b.length < 8 || b[0] !== 0x48 || b[1] !== 0x42 || b[2] !== 1 || b[4] !== BL_T || b[5] !== BL_S) { s.again = Date.now() + 5000; return; }
-                s.fps = b[3] || 5;
-                s.n = Math.floor((b.length - 8) / (BL_Z * 3));
-                s.data = b;
-            }, function () { s.loading = false; s.again = Date.now() + 1000; });      // not made yet
-        });
-        each(keys(f.segs), function (k) { if (+k < n - 1 || +k > n + 1) { delete f.segs[k]; } else if (f.segs[k].data) { got++; } });
-        if (now - f.askedAt > 30000 || (!(f.segs[n] && f.segs[n].data) && f.askedPart !== n && now - f.askedAt > 1500)) { blAsk(f, t); }
-        var s = f.segs[n];
-        if (!s || !s.data) {
-            if (got) { f.since = now; }
-            if (now - f.since > 45000) { blFilmNext(f, 'Home Assistant made no colours'); }
-            return null;
-        }
-        f.since = now;
-        function sample(seg, i) {
-            var o = 8 + i * BL_Z * 3;
-            return seg.data.subarray(o, o + BL_Z * 3);
-        }
-        if (!s.n) { return null; }
-        var p = (t - n * f.len) * s.fps, i = Math.min(s.n - 1, Math.floor(p)), nx = f.segs[n + 1];
-        var after = i + 1 < s.n ? sample(s, i + 1) : nx && nx.data && nx.n ? sample(nx, 0) : null;
-        return blBlend(sample(s, i), after, Math.min(1, p - i));
-    }
-
-    // From Jellyfin: sheets of small pictures, one every so many seconds
-    function blTileRing(f, t) {
-        var tp = f.tp, per = tp.cols * tp.rows, p = t / tp.sec, a = Math.floor(p), last = tp.n ? tp.n - 1 : a + 1;
-        function thumb(i) {
-            i = Math.min(i, last);
-            var k = Math.floor(i / per), tile = f.tiles[k];
-            if (!tile || (tile.again && Date.now() > tile.again)) {
-                tile = f.tiles[k] = {};
-                blPicture(jfMediaUrl('/Videos/' + tp.id + '/Trickplay/' + tp.w + '/' + k + '.jpg', { mediaSourceId: tp.ms })).then(function (img) {
-                    var w = tp.cols * BL_W, h = tp.rows * BL_H, px = blPixels(img, w, h), cells = [], n = Math.min(per, last + 1 - k * per), c;
-                    for (c = 0; c < n; c++) { cells.push([(c % tp.cols) * BL_W, Math.floor(c / tp.cols) * BL_H]); }
-                    var bars = blBars(px, w, cells);
-                    tile.rings = cells.map(function (at) { return blRing(px, w, at[0], at[1], bars); });
-                }).then(null, function () { tile.again = Date.now() + 10000; });
-            }
-            return tile.rings ? tile.rings[i % per] : null;
-        }
-        each(keys(f.tiles), function (k) { if (Math.abs(+k - Math.floor(a / per)) > 1) { delete f.tiles[k]; } });
-        thumb(a + 5);                                           // the next sheet a little early
-        return blBlend(thumb(a), thumb(a + 1), p - a);
-    }
-
-    // The film's backdrop or poster, or the video's thumbnail
-    function blCover() {
-        if (vp.plain) {
-            var v = med.v, it = v && v.list[v.i], t = it && med.thumbs[it.id];
-            return t && t.state === 'ok' && t.url && !t.tv ? blStill('m:' + it.id, [t.url]) : null;
-        }
-        var url = vp.item && vp.item.Id && (jfImage(vp.item, { type: 'Backdrop', width: 192, height: 108 }) || jfImage(vp.item, { type: 'Primary', width: 192, height: 108 }));
-        return url ? blStill('c:' + vp.item.Id, [url]) : null;
-    }
-
-    // ---------------------------------------------------- what the strip shows
-
-    // { ring, boost, tau (s) }, or { off: true }, or { px: colour per LED } while setting up
-    function blWant() {
-        var it = mode === 'bl' ? blItems()[bl.row] : null, how, ring;
-        if (it && it.tv) { bl.from = 'test'; return { px: blPattern() }; }
-        if (it && it.mine) { bl.from = 'my colour'; return { ring: blMine(), tau: 0.1 }; }
-        var watching = mode === 'video' || mode === 'media';
-        if (!watching && bl.film) { bl.film = null; }
-        how = watching ? cfg.blFilm : cfg.blRest;
-        if (how === 'off') { bl.from = 'off'; return { off: true, tau: 0.4 }; }
-        if (how === 'follow') {
-            if (mode === 'video') {
-                ring = blFilmRing();
-                bl.from = 'film: ' + (bl.film.from || 'waiting');
-                if (ring) { return { ring: ring, boost: true, tau: bl.film.from === 'ha' || (bl.film.tp && bl.film.tp.sec <= 2) ? { quick: 0.1, normal: 0.3, soft: 0.9 }[cfg.blSmooth] || 0.3 : 0.9 }; }
-            } else {
-                ring = mode === 'media' ? blPhotoRing() : blWallRing();
-                bl.from = mode === 'media' ? 'photo' : 'wallpaper';
-                if (ring) { return { ring: ring, boost: true, tau: 0.6 }; }
-            }
-            // being read: keep what's there
-            if (ring === undefined) { return bl.cur ? { ring: bl.cur, tau: 0.6, boost: bl.boost } : { off: true, tau: 0.4 }; }
-        }
-        bl.from = 'my colour';
-        return { ring: blMine(), tau: 0.6 };
-    }
-
-    // Setting up: each edge its own colour, so a wrong count, corner, direction or colour order shows at once
-    var BL_TEST = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
-    function blPattern() {
-        return blLeds().map(function (l) { return BL_TEST[l.s]; });
-    }
-
-    // Screen colours -> LED levels: LEDs are linear, so gamma, then the brightness
-    function blLut() {
-        var sig = String(cfg.blBri), i;
-        if (bl.lutSig !== sig) {
-            bl.lutSig = sig;
-            bl.lut = [];
-            for (i = 0; i < 256; i++) { bl.lut.push(Math.round(255 * Math.pow(i / 255, 2.2) * cfg.blBri / 100)); }
-        }
-        return bl.lut;
-    }
-
-    function blTick() {
-        clearTimeout(bl.timer);
-        bl.timer = null;
-        if (!cfg.bl || document.hidden) { return; }
-        var now = Date.now(), dt = Math.min(1, Math.max(0.001, (now - bl.at) / 1000)), want = blWant(), leds = blLeds(), lut = blLut();
-        var show = [], px = [], moving = false, i, c, o = [0, 0, 0];
-        bl.at = now;
-        if (want.px) {
-            each(want.px, function (rgb) { show.push(rgb[0], rgb[1], rgb[2]); });
-        } else {
-            var to = want.off ? blFlat([0, 0, 0]) : want.ring, k = 1 - Math.exp(-dt / want.tau);
-            if (!bl.cur) { bl.cur = blFlat([0, 0, 0]); }
-            var next = [];
-            for (i = 0; i < BL_Z * 3; i++) {
-                var d = to[i] - bl.cur[i];
-                if (Math.abs(d) < 0.4) { next.push(to[i]); } else { next.push(bl.cur[i] + d * k); moving = true; }
-            }
-            bl.cur = next;
-            // averages come out paler than the picture looks: a little colour back in
-            bl.boost = want.off ? bl.boost : !!want.boost;
-            for (i = 0; i < leds.length; i++) {
-                blAt(bl.cur, leds[i], o);
-                var grey = (o[0] + o[1] + o[2]) / 3;
-                for (c = 0; c < 3; c++) { show.push(blNum(Math.round(bl.boost ? grey + (o[c] - grey) * 1.3 : o[c]), 0, 255)); }
-            }
-        }
-        for (i = 0; i < show.length; i++) { px.push(lut[show[i]]); }
-        if (blReady()) {
-            var same = bl.sent && bl.sent.length === px.length;
-            for (i = 0; same && i < px.length; i++) { if (px[i] !== bl.sent[i]) { same = false; } }
-            if (bl.ws.bufferedAmount > 6000) {                  // it doesn't keep up: skip one, or start over
-                if (now - bl.clearAt > 6000) { blDrop('connection lost'); }
-            } else {
-                bl.clearAt = now;
-                if (!same || now - bl.sentAt >= BL_ALIVE - 50) {
-                    blSend(px);
-                    bl.sent = px;
-                    bl.sentAt = now;
-                }
-            }
-        }
-        bl.out = show;
-        if (mode === 'bl') { blPreview(); }
-        bl.timer = setTimeout(blTick, moving || mode === 'video' || mode === 'bl' ? BL_TICK : BL_IDLE);
-    }
-
-    function blStart() {
-        if (!cfg.bl || document.hidden) { return; }
-        bl.retry = 2000;
-        bl.at = Date.now();
-        blConnect();
-        blTick();
-    }
-
-    // Off, or Haven leaves the screen: the strip goes dark, or stays in My colour for other apps.
-    // (If Haven just vanishes, the controller notices the silence and goes dark by itself.)
-    function blStop(leaving) {
-        clearTimeout(bl.timer);
-        clearTimeout(bl.retryTimer);
-        bl.timer = bl.retryTimer = null;
-        var ws = bl.ws, keep = leaving && cfg.blApps === 'color', n = blLeds().length, rgb = blHsv(cfg.blHue, cfg.blSat), px = [], i, lut = blLut();
-        if (blReady()) {
-            if (keep && blWled()) {
-                H.set('blHeld', true);
-                blText({ live: false });
-                blText({ on: true, bri: Math.max(1, Math.round(cfg.blBri * 2.55)), seg: { id: 0, on: true, bri: 255, fx: 0, frz: false, col: [rgb, [0, 0, 0], [0, 0, 0]] },
-                    nl: { on: true, dur: BL_HOLD, mode: 0, tbri: 0 } });
-            } else {
-                for (i = 0; i < n; i++) { px.push(keep ? lut[rgb[0]] : 0, keep ? lut[rgb[1]] : 0, keep ? lut[rgb[2]] : 0); }
-                blSend(px);
-                if (blWled()) { blText({ live: false }); }
-                else if (keep) { blText({ hold: BL_HOLD }); }
-            }
-        }
-        bl.ws = null;
-        bl.open = false;
-        bl.info = null;
-        bl.sent = bl.cur = bl.film = null;
-        bl.status = '';
-        if (ws) { try { ws.close(); } catch (e) { /* closed already */ } }
-    }
-
-    function blStatusText() {
-        if (!cfg.bl) { return 'Off'; }
-        if (!cfg.blHost) { return 'On, no address set'; }
-        if (!bl.open) { return bl.status === 'connecting' ? 'Connecting...' : 'Not connected' + (bl.status ? ' (' + bl.status + ')' : ''); }
-        if (blTooOld()) { return 'WLED ' + bl.info.ver + ' is too old, it needs 16'; }
-        if (!bl.info) { return 'Connected'; }
-        return 'Connected to ' + (blWled() ? 'WLED ' : 'Haven backlight ') + bl.info.ver;
-    }
-
-    function blStatus() {
-        if (!cfg.bl) { return 'off'; }
-        var f = bl.film;
-        return blStatusText() + ' · ' + blTotal() + ' LEDs · showing: ' + bl.from + (f && f.why ? ' (' + f.why + ')' : '') + ' · ' + bl.frames + ' frames sent' +
-            (bl.script === false ? ' · haven_backlight isn\'t set up on Home Assistant' : '');
-    }
-
-    // ---------------------------------------------------- Settings > TV backlight
-
-    var BL_HOW = [['follow', 'Follow the picture'], ['color', 'My colour'], ['off', 'Off']];
-    var BL_ROWS = [
-        { sec: 'Backlight', key: 'bl', label: 'Backlight', options: [[false, 'Off'], [true, 'On']] },
-        { key: 'blHost', label: 'LED controller address', type: 'text' },
-        { key: 'blBri', label: 'Brightness', lo: 5, hi: 100, step: 5, unit: ' %' },
-        { key: 'blSmooth', label: 'Films change', options: [['quick', 'Quickly'], ['normal', 'Smoothly'], ['soft', 'Slowly']] },
-        { sec: 'Colours', key: 'blFilm', label: 'Films, videos and photos', options: BL_HOW },
-        { key: 'blRest', label: 'The rest of Haven', options: [['follow', 'Follow the wallpaper'], ['color', 'My colour'], ['off', 'Off']] },
-        { key: 'blApps', label: 'When you open another app', options: [['off', 'Off'], ['color', 'My colour, for up to 4 hours']] },
-        { key: '_preset', label: 'My colour', mine: true },
-        { key: 'blHue', label: 'My colour: hue', lo: 0, hi: 355, step: 5, unit: '°', wrap: true, mine: true },
-        { key: 'blSat', label: 'My colour: strength', lo: 0, hi: 100, step: 5, unit: ' %', mine: true },
-        { sec: 'Your TV and strip', key: 'blSize', label: 'TV size', tv: true },
-        { key: 'blDens', label: 'LEDs per metre', tv: true, options: [[30, '30'], [60, '60'], [96, '96'], [144, '144']] },
-        { key: '_total', label: 'LEDs in total', type: 'count', tv: true },
-        { key: 'blTop', label: 'LEDs along the top', type: 'count', tv: true },
-        { key: 'blSide', label: 'LEDs on each side', type: 'count', tv: true },
-        { key: 'blBottom', label: 'LEDs along the bottom', type: 'count', tv: true },
-        { key: 'blFirst', label: 'First LED (seen from the front)', tv: true, options: [['bl', 'Bottom left'], ['tl', 'Top left'], ['tr', 'Top right'], ['br', 'Bottom right']] },
-        { key: 'blDir', label: 'The strip then runs', tv: true, options: [['cw', 'Clockwise'], ['ccw', 'Counterclockwise']] }
-    ];
-
-    function blItems() { return BL_ROWS; }
-
-    function blPreset() {
-        for (var i = 0; i < BL_PRESETS.length; i++) {
-            if (BL_PRESETS[i][2] === cfg.blSat && (BL_PRESETS[i][1] === cfg.blHue || !cfg.blSat)) { return i; }
-        }
-        return -1;
-    }
-
-    function blValue(it) {
-        if (it.key === 'blHost') { return cfg.blHost || 'Type the address'; }
-        if (it.key === '_preset') { var p = blPreset(); return p < 0 ? 'Your own mix' : BL_PRESETS[p][0]; }
-        if (it.key === 'blSize') { return cfg.blSize + ' inch'; }
-        if (it.key === '_total') { return String(blTotal()); }
-        if (it.options) { return it.options[optionIndex(it)][1]; }
-        if (it.key === 'blBottom' && !cfg.blBottom) { return 'None (three edges)'; }
-        return cfg[it.key] + (it.unit || '');
-    }
-
-    function openBacklight() {
-        mode = 'bl';
-        bl.row = 0;
-        $('settings').hidden = true;
-        $('blp').hidden = false;
-        blRender();
-        blPanelTick();
-        if (cfg.bl) { blTick(); } else { blPreviewOff(); }
-    }
-
-    function closeBacklight() {
-        $('blp').hidden = true;
-        $('settings').hidden = false;
-        mode = 'settings';
-        renderSettings();
-    }
-
-    function blRender() {
-        var left = '', right = '', it = BL_ROWS[bl.row];
-        each(BL_ROWS, function (r, i) {
-            var html = (r.sec ? '<h3>' + r.sec + '</h3>' : '') + '<li class="' + (i === bl.row ? 'focused' : '') + '"><span class="label">' + r.label + '</span>' +
-                '<span class="value' + (r.type === 'text' ? ' action' : '') + '">' +
-                (r.mine ? '<i class="blsw" style="background:rgb(' + (r.key === 'blHue' ? blHsv(cfg.blHue, 100) : blHsv(cfg.blHue, cfg.blSat)).join() + ')"></i>' : '') +
-                esc(blValue(r)) + '</span></li>';
-            if (r.tv) { right += html; } else { left += html; }
-        });
-        $('blLeft').innerHTML = left;
-        $('blRows').innerHTML = right;
-        $('blHint').innerHTML = (it.type === 'text' ? 'OK to type' : it.type === 'count' ? 'Left / Right to change &middot; OK to type a number' : 'Left / Right to change') +
-            ' &middot; Back to close';
-        $('blNote').textContent = it.tv ? (cfg.bl ? 'The strip now shows: top red, right green, bottom blue, left white. Change these until every corner is right.'
-                : 'Switch the backlight on to see the edges in colour on the strip: top red, right green, bottom blue, left white.')
-            : it.key === 'blFilm' ? 'Films follow the picture with the haven_backlight command on Home Assistant, else roughly, with Jellyfin\'s preview pictures or the cover.'
-            : it.key === 'blApps' ? 'Haven can\'t see other apps. A steady colour also stays on when you switch the TV off from there.'
-            : it.key === 'blHost' ? 'The IP address the ESP32 prints when it starts, or your WLED controller\'s (version 16 or newer).' : '';
-    }
-
-    function blPanelTick() { if (mode === 'bl') { $('blState').textContent = blStatusText(); if (!cfg.bl) { blPreviewOff(); } } }
-
-    // The TV with its strip, in the colours sent. The ringed dot is the first LED.
-    function blPreview() {
-        var c = $('blCanvas'), g = c.getContext('2d'), leds = blLeds(), W = c.width, Ht = c.height, m = 16, x0 = 40, y0 = 28, w = W - 80, h = Ht - 56;
-        g.fillStyle = '#14171d';                      // dark in every theme, or white LEDs would vanish on a light one
-        g.fillRect(0, 0, W, Ht);
-        function spot(l) {
-            var p = (l.i + 0.5) / l.n;
-            return l.s === 0 ? [x0 + p * w, y0 - m] : l.s === 1 ? [x0 + w + m, y0 + p * h] : l.s === 2 ? [x0 + p * w, y0 + h + m] : [x0 - m, y0 + p * h];
-        }
-        var r = blNum(w / Math.max(cfg.blTop, 1) * 0.42, 1.5, 7);
-        each(leds, function (l, i) {
-            var s = spot(l), o = i * 3;
-            g.fillStyle = bl.out && bl.out.length === leds.length * 3 ? 'rgb(' + bl.out[o] + ',' + bl.out[o + 1] + ',' + bl.out[o + 2] + ')' : '#444';
-            g.beginPath(); g.arc(s[0], s[1], r, 0, 7); g.fill();
-        });
-        g.fillStyle = '#05070b';
-        g.strokeStyle = 'rgba(128,128,128,0.6)';
-        g.lineWidth = 2;
-        g.fillRect(x0, y0, w, h);
-        g.strokeRect(x0, y0, w, h);
-        if (leds.length) {
-            var f = spot(leds[0]), n = spot(leds[Math.min(leds.length - 1, Math.max(1, Math.round(leds.length / 14)))]);
-            g.strokeStyle = '#ffd400';
-            g.lineWidth = 3;
-            g.beginPath(); g.arc(f[0], f[1], 9, 0, 7); g.stroke();
-            // which way it runs from there, drawn just inside the screen
-            var ix = blNum(f[0], x0 + 16, x0 + w - 16), iy = blNum(f[1], y0 + 16, y0 + h - 16), jx = blNum(n[0], x0 + 16, x0 + w - 16), jy = blNum(n[1], y0 + 16, y0 + h - 16);
-            if (leds[0].s % 2) { jx = ix; } else { jy = iy; }
-            var a = Math.atan2(jy - iy, jx - ix);
-            if (Math.abs(jx - ix) + Math.abs(jy - iy) < 24) { jx = ix + Math.cos(a) * 24; jy = iy + Math.sin(a) * 24; }
-            g.beginPath(); g.moveTo(ix, iy); g.lineTo(jx, jy);
-            g.moveTo(jx - 10 * Math.cos(a - 0.6), jy - 10 * Math.sin(a - 0.6)); g.lineTo(jx, jy); g.lineTo(jx - 10 * Math.cos(a + 0.6), jy - 10 * Math.sin(a + 0.6));
-            g.stroke();
-        }
-        g.fillStyle = 'rgba(255,255,255,0.75)';
-        g.font = '600 24px "SamsungOne", "Segoe UI", Roboto, sans-serif';
-        g.textAlign = 'center';
-        g.fillText(cfg.blSize + '"  ·  ' + leds.length + ' LEDs', x0 + w / 2, y0 + h / 2 + 8);
-    }
-    function blPreviewOff() { bl.out = null; blPreview(); }
-
-    function blMove(dir) { bl.row = blNum(bl.row + dir, 0, BL_ROWS.length - 1); blRender(); if (cfg.bl) { blTick(); } }
-
-    function blSetCount(key, v) {
-        if (key === '_total') { blSpread(v); }
-        else {
-            var others = blTotal() - cfg[key] * (key === 'blSide' ? 2 : 1);
-            cfg[key] = blNum(Math.round(v), key === 'blBottom' ? 0 : 1, Math.floor((BL_MAX - others) / (key === 'blSide' ? 2 : 1)));
-        }
-        blSaveCounts();
-    }
-
-    function blChange(dir) {
-        var it = BL_ROWS[bl.row], i;
-        if (it.type === 'text') { return; }
-        if (it.key === '_preset') {
-            i = blPreset();
-            i = i < 0 ? (dir > 0 ? 0 : BL_PRESETS.length - 1) : (i + dir + BL_PRESETS.length) % BL_PRESETS.length;
-            cfg.blHue = BL_PRESETS[i][1];
-            cfg.blSat = BL_PRESETS[i][2];
-            save('blHue');
-            save('blSat');
-        } else if (it.key === 'blSize') {
-            i = BL_SIZES.indexOf(cfg.blSize);
-            cfg.blSize = BL_SIZES[blNum(i < 0 ? 9 : i + dir, 0, BL_SIZES.length - 1)];
-            blCount();
-            blSaveCounts();
-        } else if (it.type === 'count') {
-            blSetCount(it.key, (it.key === '_total' ? blTotal() : cfg[it.key]) + dir);
-        } else if (it.options) {
-            cfg[it.key] = it.options[(optionIndex(it) + dir + it.options.length) % it.options.length][0];
-            save(it.key);
-            if (it.key === 'blDens') { blCount(); blSaveCounts(); }
-            if (it.key === 'bl') {
-                if (cfg.bl) { blStart(); } else { blStop(false); }
-                if (cfg.bl && !cfg.blHost) { toast('Now type the address of your LED controller, one row down', 4500); }
-            }
-        } else {
-            var v = cfg[it.key] + dir * it.step;
-            cfg[it.key] = it.wrap ? (v + it.hi + it.step) % (it.hi + it.step) : blNum(v, it.lo, it.hi);
-            save(it.key);
-        }
-        blRender();
-        blPanelTick();
-        if (cfg.bl) { blTick(); }
-    }
-
-    function onBlKey(k) {
-        var it = BL_ROWS[bl.row];
-        if (k === KEY.UP) { blMove(-1); }
-        else if (k === KEY.DOWN) { blMove(1); }
-        else if (k === KEY.LEFT) { blChange(-1); }
-        else if (k === KEY.RIGHT) { blChange(1); }
-        else if (k === KEY.ENTER) { if (it.type) { openEditor(it.type === 'text' ? 'blHost' : 'n:' + it.key); } else { blChange(1); } }
-        else if (isBack(k)) { closeBacklight(); }
-        else { return false; }
-        return true;
-    }
-
-    // The start of Home Assistant's address: the controller is nearly always on the same network
-    function blGuess() { var m = /^https?:\/\/(\d+\.\d+\.\d+\.)\d+/.exec(H.ha().url); return m ? m[1] : ''; }
-
-    // For checking from a browser console or the tests
-    window.HavenBacklight = {
-        state: function () {
-            return { on: cfg.bl, open: bl.open, info: bl.info, from: bl.from, film: bl.film ? { from: bl.film.from, why: bl.film.why, id: bl.film.id } : null,
-                     cur: bl.cur, sent: bl.sent, frames: bl.frames, total: blTotal(), status: blStatusText() };
-        },
-        leds: blLeds
-    };
-
     // ------------------------------------------------------------------ settings panel
 
-    var mode = 'dock';      // dock | settings | picker | apps | screens | bl | dim | editor | diag | camera | video
+    function setMode(m) { mode = m; updateBack(); }
+    var mode = 'dock';      // dock (the screens) | settings | picker | screens | dim | editor | diag | camera | video | media
     var setRow = 0;
     var updateText = '';
 
@@ -9154,19 +5816,22 @@
 
     function valueText(def) {
         if (def.action === 'widgets') {
-            if (!H.ha().token) { return 'No token'; }
+            if (!H.ha().token) { return 'Not signed in'; }
             if (!ha.connected) { return ha.authFailed ? 'Token rejected' : 'Not connected'; }
             return selectedOf('sensor').length + ' sensors, ' + selectedOf('button').length + ' controls, ' + selectedOf('camera').length + ' cameras';
         }
-        if (def.action === 'jellyfin') { return jfSettingsValue(); }
-        if (def.action === 'backlight') { return blStatusText(); }
-        if (def.action === 'apps') { return dockApps().length + (dockApps().length === 1 ? ' app' : ' apps'); }
         if (def.action === 'screens') {
             var names = [];
             each(screensList(), function (p) { if (screenOn(p)) { names.push(PAGE_NAMES[p]); } });
             return names.length ? names.join(', ') : 'Home';
         }
         if (def.action === 'address') { return shortBase(); }
+        if (def.action === 'signin') {
+            if (!H.signIn) { return 'Not in this version'; }
+            if (H.ha().token && !H.ha().signedIn) { return 'Long-lived token'; }
+            if (!H.ha().signedIn) { return 'Sign in'; }
+            return signOutArmed ? 'Tap again to sign out' : 'Signed in';
+        }
         if (def.action === 'pexels') {
             var from = pexelsFrom();
             return from === 'ha' ? 'Pexels (key from Home Assistant)' : from ? 'Pexels (key ends ' + pexelsKey().slice(-4) + ')' : 'Wikimedia Commons (no key)';
@@ -9206,7 +5871,7 @@
     }
 
     function openSettings() {
-        mode = 'settings';
+        setMode('settings');
         setRow = 0;
         renderSettings();
         $('settings').hidden = false;
@@ -9214,12 +5879,10 @@
     }
 
     function closeOverlays() {
-        jfStopQc();
-        jfBlurInput();
-        each(['settings', 'picker', 'apps', 'screens', 'editor', 'diag', 'jf', 'blp'], function (id) { $(id).hidden = true; });
+        each(['settings', 'picker', 'screens', 'editor', 'diag'], function (id) { $(id).hidden = true; });
         var input = $('addr');
         if (input) { input.blur(); }
-        mode = 'dock';
+        setMode('dock');
         applyFocus();
     }
 
@@ -9243,7 +5906,6 @@
             if (cfg.season === 'p:newyear') { checkCountdown(true); }      // the preview shows a 10 s countdown
             if (before === 'off' || cfg.season === 'off') { haSubscribe(); }
         }
-        if (def.key === 'icons') { applyIcons(); }
         if (def.key === 'notify') {
             if (cfg.notify === 'off') { ntClear(); }
             if (before === 'off' || cfg.notify === 'off') { haSubscribe(); }
@@ -9254,6 +5916,7 @@
             save('musDirName');
             musFolderChanged();
         }
+        if (def.key === 'full') { goFull(cfg.full); }
         if (def.key === 'theme') {
             applyTheme();
             if (before === 'auto' || cfg.theme === 'auto') { haSubscribe(); }
@@ -9261,15 +5924,34 @@
         renderSettings();
     }
 
+    // Signing out takes a second tap within 4 seconds, so a stray tap doesn't log the fridge out.
+    var signOutArmed = false, signOutTimer = null;
+    function signInAction() {
+        if (!H.signIn) { toast('Update the Haven page on Home Assistant (tools/publish_app.py) to sign in'); return; }
+        var info = H.ha();
+        if (info.token && !info.signedIn) { toast('Haven uses the long-lived token from shell-config.js or the address'); return; }
+        if (!info.signedIn) { if (!H.signIn()) { renderSettings(); } return; }
+        if (!signOutArmed) {
+            signOutArmed = true;
+            clearTimeout(signOutTimer);
+            signOutTimer = setTimeout(function () { signOutArmed = false; renderSettings(); }, 4000);
+            renderSettings();
+            return;
+        }
+        signOutArmed = false;
+        H.signOut();
+        haReconnect();
+        toast('Signed out of Home Assistant');
+        renderSettings();
+    }
+
     function runAction(action) {
         if (action === 'widgets') { openPicker(); }
-        else if (action === 'apps') { openApps(); }
         else if (action === 'screens') { openScreens(); }
         else if (action === 'address') { openEditor('address'); }
+        else if (action === 'signin') { signInAction(); }
         else if (action === 'pexels') { openEditor('pexels'); }
         else if (action === 'diag') { openDiag(); }
-        else if (action === 'jellyfin') { jfOpen(); }
-        else if (action === 'backlight') { openBacklight(); }
         else if (action === 'update') {
             updateText = 'Checking...';
             renderSettings();
@@ -9283,26 +5965,16 @@
 
     // ------------------------------------------------------------------ address editor
 
-    // The same panel edits the Home Assistant address, the Pexels key for online photos and, for the
-    // TV backlight, the controller's address ('blHost') and numbers of LEDs ('n:' and the setting).
+    // The same panel edits the Home Assistant address and the Pexels key for online photos.
     var editing = 'address';
 
     function openEditor(what) {
         editing = what || 'address';
-        mode = 'editor';
-        $('settings').hidden = $('blp').hidden = true;
+        setMode('editor');
+        $('settings').hidden = true;
         $('editor').hidden = false;
         var input = $('addr');
-        if (editing === 'blHost') {
-            $('editTitle').textContent = 'LED controller address';
-            $('editHint').textContent = 'The IP address of the ESP32 or WLED controller, for example 192.168.1.50.';
-            input.value = cfg.blHost || blGuess();
-        } else if (/^n:/.test(editing)) {
-            var row = BL_ROWS[bl.row];
-            $('editTitle').textContent = row.label;
-            $('editHint').textContent = editing === 'n:_total' ? 'Haven divides them over the edges of the screen.' : 'Up to ' + BL_MAX + ' in all.';
-            input.value = editing === 'n:_total' ? blTotal() : cfg[row.key];
-        } else if (editing === 'pexels') {
+        if (editing === 'pexels') {
             $('editTitle').textContent = 'Online photos';
             $('editHint').textContent = 'With a free Pexels key (pexels.com/api) the online wallpapers come from Pexels. ' +
                 'Leave it empty to use Wikimedia Commons, which needs no key. Rather not type it? Paste it in Home Assistant ' +
@@ -9319,29 +5991,6 @@
 
     function closeEditor(saveIt) {
         var input = $('addr');
-        if (editing === 'blHost' || /^n:/.test(editing)) {
-            var typed = input.value.replace(/\s+/g, '');
-            if (saveIt && editing === 'blHost') {
-                var host = blHost(typed);
-                if (typed && (!host || typed === blGuess())) { toast('That isn\'t a complete address. Example: 192.168.1.50', 4500); }
-                else {
-                    blStop(false);
-                    cfg.blHost = host;
-                    save('blHost');
-                    blStart();
-                }
-            } else if (saveIt) {
-                if (/^\d+$/.test(typed)) { blSetCount(editing.slice(2), +typed); } else { toast('Type a whole number', 3000); }
-            }
-            input.blur();
-            $('editor').hidden = true;
-            $('blp').hidden = false;
-            mode = 'bl';
-            blRender();
-            blPanelTick();
-            if (cfg.bl) { blTick(); } else { blPreviewOff(); }
-            return;
-        }
         if (saveIt && editing === 'pexels') {
             var key = input.value.replace(/\s+/g, '');
             H.set('pexelsKey', key);
@@ -9358,7 +6007,7 @@
         input.blur();
         $('editor').hidden = true;
         $('settings').hidden = false;
-        mode = 'settings';
+        setMode('settings');
         renderSettings();
     }
 
@@ -9367,7 +6016,7 @@
     var diagRow = 0;
 
     function openDiag() {
-        mode = 'diag';
+        setMode('diag');
         diagRow = 0;
         var st = H.status();
         var lines = [
@@ -9379,12 +6028,10 @@
             ['Online photos', onlineStatus()],
             ['Seasonal effects', fxStatus()],
             ['Weather page', wxStatus()],
-            ['Jellyfin', jfStatus()],
-            ['Jellyfin player', vpStatus()],
+            ['Video player', vpStatus()],
             ['Music', musStatus()],
             ['Media', medStatus()],
             ['Energy', enStatus()],
-            ['TV backlight', blStatus()],
             ['Notifications', ntStatus()],
             ['Camera player', (H.get('camPlayer', null) ? H.get('camPlayer', null) + ' (worked last time)' : 'not used yet') +
                 (cam.lastError ? ' · last problem: ' + cam.lastError : '')]
@@ -9400,54 +6047,38 @@
             r.lastChild.textContent = l[1];
             box.appendChild(r);
         });
-
-        var ul = $('diagList');
-        ul.innerHTML = '';
-        H.apps.list(function (installed, err) {
-            if (!installed) {
-                var li = document.createElement('li');
-                li.textContent = err === 'preview mode' ? 'Preview mode: the installed-app list only exists on the TV.'
-                    : 'Could not list apps: ' + err;
-                ul.appendChild(li);
-                return;
-            }
-            var used = {}, key, info;
-            for (key in APPS) {
-                if (APPS.hasOwnProperty(key)) { info = H.apps.resolve(APPS[key]); if (info) { used[info.id] = true; } }
-            }
-            var list = installed.slice(0).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-            each(list, function (app) {
-                var li = document.createElement('li');
-                li.innerHTML = '<span class="name"></span><span class="id"></span>';
-                li.firstChild.textContent = app.name + (app.show === false ? ' (hidden)' : '');
-                li.lastChild.textContent = app.id;
-                if (used[app.id]) { li.className = 'used'; }
-                ul.appendChild(li);
-            });
-            moveDiag(0);
-        });
+        moveDiag(0);
         $('settings').hidden = true;
         $('diag').hidden = false;
     }
 
+    // Scrolls box just enough to show the band top..bottom (in its content's px).
+    function keepInView(box, top, bottom) {
+        if (top < box.scrollTop) { box.scrollTop = top; }
+        else if (bottom > box.scrollTop + box.clientHeight) { box.scrollTop = bottom - box.clientHeight; }
+    }
+
     function moveDiag(dir) {
-        var items = $('diagList').children;
+        var items = $('diagStatus').children;
         if (!items.length) { return; }
         diagRow = Math.max(0, Math.min(items.length - 1, diagRow + dir));
         each(items, function (li, i) { setFocused(li, i === diagRow); });
-        var box = $('diagList'), r = items[diagRow];
+        var box = $('diagStatus'), r = items[diagRow];
         var top = r.offsetTop - box.offsetTop;
-        if (top < box.scrollTop) { box.scrollTop = top; }
-        else if (top + r.offsetHeight > box.scrollTop + box.clientHeight) { box.scrollTop = top + r.offsetHeight - box.clientHeight; }
+        keepInView(box, top, top + r.offsetHeight);
     }
 
     // ------------------------------------------------------------------ keys
 
-    function isBack(k) { return k === KEY.BACK || k === KEY.ESC || (k === KEY.BACKSPACE && mode !== 'editor'); }
+    function isBack(k) { return k === KEY.ESC || (k === KEY.BACKSPACE && mode !== 'editor'); }
+
+    // A real key (a keyboard) or one the touch layer made: only a real key scrolls its focus into view.
+    var lastKeyWasKey = false;
 
     function onKey(e) {
         var k = e.keyCode, handled = true;
         if (!k) { return; }
+        lastKeyWasKey = !e.synthetic;
         saverArm();                              // every key restarts the idle time
         if (saver.on) {                          // and the first one only wakes the screen
             saverShow(false);
@@ -9455,41 +6086,29 @@
             return;
         }
 
-        if (!trk.open && mode !== 'video' && mode !== 'camera' && mode !== 'editor' && mode !== 'jfinput' && mode !== 'media' && !medOwnsKey(k) && musMediaKey(k)) {
+        if (mode !== 'video' && mode !== 'camera' && mode !== 'editor' && mode !== 'media' && !medOwnsKey(k) && musMediaKey(k)) {
             if (e.preventDefault) { e.preventDefault(); }
             return;
         }
 
-        if (trk.open) {
-            trkKey(k);
-        } else if (mode === 'video') {
+        if (mode === 'video') {
             onVideoKey(k);
         } else if (mode === 'media') {
             onMedViewKey(k);
         } else if (mode === 'camera') {
-            if (isBack(k) || k === KEY.EXIT) { closeCamera(); }
+            if (isBack(k)) { closeCamera(); }
             else if (k === KEY.LEFT) { switchCamera(-1); }
             else if (k === KEY.RIGHT) { switchCamera(1); }
             else { showCamHint(); }
         } else if (mode === 'editor') {
-            if (k === KEY.ENTER || k === KEY.IME_DONE) { closeEditor(true); }
-            else if (k === KEY.IME_CANCEL || isBack(k)) { closeEditor(false); }
+            if (k === KEY.ENTER) { closeEditor(true); }
+            else if (isBack(k)) { closeEditor(false); }
             else { handled = false; } // let the keyboard type
-        } else if (mode === 'jfinput') {
-            if (k === KEY.ENTER || k === KEY.IME_DONE) { jfInputDone(true); }
-            else if (k === KEY.IME_CANCEL || k === KEY.BACK || k === KEY.ESC) { jfInputDone(false); }
-            else { handled = false; } // let the keyboard type
-        } else if (mode === 'jf') {
-            handled = onJfKey(k);
-        } else if (mode === 'bl') {
-            handled = onBlKey(k);
-        } else if (mode === 'apps') {
-            handled = onAppsKey(k);
         } else if (mode === 'screens') {
             handled = onScreensKey(k);
-        } else if (k === KEY.YELLOW || k === KEY.Y) {
+        } else if (k === KEY.Y) {
             if (mode === 'diag') { closeOverlays(); } else { openDiag(); }
-        } else if ((k === KEY.BLUE || k === KEY.B) && mode === 'dock' && !trk.open) {
+        } else if (k === KEY.B && mode === 'dock') {
             saverNow();                          // Blue: the screen saver now, whatever its setting
         } else if (mode === 'dock') {
             handled = onPageKey(k);
@@ -9518,6 +6137,201 @@
         if (handled && e.preventDefault) { e.preventDefault(); }
     }
 
+    // ------------------------------------------------------------------ touch
+
+    // Taps and swipes become the keys above and go through onKey, so every mode keeps its own
+    // logic. A mouse click on a computer is a tap.
+    var touch = { x: 0, y: 0, t: 0, swipedAt: 0 };
+
+    function press(k) { onKey({ keyCode: k, synthetic: true, preventDefault: function () {} }); }
+
+    // The nearest element from el up to the stage that passes test (no Element.closest on old engines).
+    function upTo(el, test) {
+        while (el && el.id !== 'stage') { if (el.nodeType === 1 && test(el)) { return el; } el = el.parentNode; }
+        return null;
+    }
+    function hasClass(el, c) { return !!(el.classList && el.classList.contains(c)); }
+    function indexIn(list, el) { for (var i = 0; i < list.length; i++) { if (list[i] === el) { return i; } } return -1; }
+
+    function onTap(e) {
+        if (Date.now() - touch.swipedAt < 400) { return; }      // the click that ends a swipe
+        var t = e.target, el, i;
+        if (saver.on) { saverArm(); saverShow(false); return; }   // the first tap only wakes the screen
+        saverArm();
+        if (upTo(t, function (n) { return n.id === 'fridgeBack'; })) { press(KEY.ESC); return; }
+
+        if (mode === 'dock') {
+            if ((el = upTo(t, function (n) { return hasClass(n, 'tab'); }))) {
+                i = indexIn($('tabs').children, el);
+                if (i === 0) { tabFocus = null; openSettings(); }
+                else if (i > 0) { tabFocus = null; if (ORDER[i - 1] !== page) { showPage(ORDER[i - 1]); } else { applyFocus(); } }
+                return;
+            }
+            if (page === P_MUS) { musTap(t); return; }
+            if (page === P_MED) { medTap(t); return; }
+            if ((el = upTo(t, function (n) { return n.getAttribute && n.getAttribute('data-key') && /^(ctl|camtile|wday|scard)$/.test(n.className.split(' ')[0]); }))) {
+                tabFocus = null;
+                sel[page] = el.getAttribute('data-key');
+                applyFocus();
+                press(KEY.ENTER);
+            }
+            return;
+        }
+
+        // An overlay: the dark area around its panel closes it, like Back.
+        if (hasClass(t, 'overlay')) { press(KEY.ESC); return; }
+        if (mode === 'settings' && (el = upTo(t, function (n) { return n.tagName === 'LI'; }))) {
+            i = indexIn($('settingsRows').querySelectorAll('li'), el);
+            if (i >= 0) { setRow = i; renderSettings(); press(KEY.ENTER); }
+            return;
+        }
+        if (mode === 'picker' && (el = upTo(t, function (n) { return n.tagName === 'LI' && hasClass(n, 'item'); }))) {
+            i = indexIn($('pickList').querySelectorAll('li.item'), el);
+            if (i >= 0) { pickRow = i; movePicker(0); press(KEY.ENTER); }
+            return;
+        }
+        if (mode === 'screens' && (el = upTo(t, function (n) { return n.tagName === 'LI' && hasClass(n, 'item'); }))) {
+            i = indexIn($('scrList').querySelectorAll('li.item'), el);
+            if (i < 0) { return; }
+            scr.moving = null;
+            scr.row = i;
+            if (upTo(t, function (n) { return hasClass(n, 'val'); })) {
+                // the number: one place up (the first goes to the end)
+                if (i > 0) { press(KEY.RIGHT); press(KEY.UP); press(KEY.ENTER); }
+                else { var n = $('scrList').querySelectorAll('li.item').length; press(KEY.RIGHT); while (--n > 0) { press(KEY.DOWN); } press(KEY.ENTER); }
+            } else {
+                press(KEY.ENTER);
+            }
+            return;
+        }
+        if (mode === 'video' || mode === 'media') { press(KEY.ENTER); }   // pause / play
+    }
+
+    function onTouchStart(e) {
+        var p = e.touches ? e.touches[0] : e;
+        touch.x = p.clientX; touch.y = p.clientY; touch.t = Date.now();
+    }
+
+    // A swipe is the arrow key the other way: left slides to the next screen, as on a phone.
+    // Full screen hides the browser's bars (Settings > Full screen). Browsers allow it only in answer
+    // to a tap, so with the setting on, the first tap after opening asks for it.
+    function goFull(on) {
+        var d = document, el = d.documentElement, isFull = !!(d.fullscreenElement || d.webkitFullscreenElement);
+        try {
+            var r = on && !isFull ? (el.requestFullscreen || el.webkitRequestFullscreen).call(el)
+                : !on && isFull ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : null;
+            if (r && r.catch) { r.catch(function () { /* refused: the next tap tries again */ }); }
+        } catch (e) { /* not allowed here: the setting stays, the next tap tries again */ }
+    }
+
+    // CSS px on screen per stage px (the shell scales the stage to the window)
+    function stageScale() { return lay.scale || (lay.scale = ($('stage').getBoundingClientRect().width / PAGE_W) || 1); }
+
+    // Music: a button (Play / Pause, next, Shuffle...), Play all / Shuffle all, or a song.
+    function musTap(t) {
+        var el = upTo(t, function (n) { return hasClass(n, 'mbtn') || hasClass(n, 'mrow'); }), f;
+        if (!el || !mus.loadedAt) { return false; }
+        if (hasClass(el, 'mrow')) {
+            f = { z: 'item', i: +el.getAttribute('data-i') || 0, c: 0 };
+        } else {
+            var box = el.parentNode, z = box.id === 'musCtl' ? 'ctl' : box.id === 'musAct' ? 'act' : null;
+            if (!z) { return false; }
+            f = { z: z, i: mus.f ? mus.f.i : 0, c: indexIn(box.querySelectorAll('.mbtn'), el) };
+        }
+        sel[P_MUS] = 'mus';
+        tabFocus = null;
+        mus.f = f;
+        musFix();
+        press(KEY.ENTER);
+        return true;
+    }
+
+    function musDrag(dy) {
+        if (!mus.items.length) { return; }
+        var max = Math.max(0, mus.items.length * MUS_ROW_H - musListH());
+        mus.scrollY = Math.max(0, Math.min(max, Math.round(mus.scrollY - dy)));
+        // a song row with the focus stays on screen, so the next render doesn't scroll back to it
+        if (mus.f && mus.f.z === 'item') {
+            var first = Math.ceil(mus.scrollY / MUS_ROW_H), last = Math.floor((mus.scrollY + musListH()) / MUS_ROW_H) - 1;
+            mus.f.i = Math.max(first, Math.min(last, mus.f.i));
+        }
+        musRenderList();
+    }
+
+    // Media: a chip (Slideshow, seconds, order...) or a tile (folder, photo, video).
+    function medTap(t) {
+        var el = upTo(t, function (n) { return hasClass(n, 'mbtn') || hasClass(n, 'mtile'); });
+        if (!el || !med.loadedAt) { return false; }
+        if (hasClass(el, 'mtile')) {
+            med.f = { z: 'grid', i: +el.getAttribute('data-i') || 0, c: 0 };
+        } else if (el.parentNode.id === 'medAct') {
+            med.f = { z: 'act', i: med.f ? med.f.i : 0, c: indexIn($('medAct').querySelectorAll('.mbtn'), el) };
+        } else {
+            return false;
+        }
+        sel[P_MED] = 'med';
+        tabFocus = null;
+        press(KEY.ENTER);
+        return true;
+    }
+
+    function medDrag(dy) {
+        var rows = Math.ceil(med.items.length / MED_COLS), seen = medRowsSeen();
+        var top = Math.max(0, Math.min(Math.max(0, rows - seen), med.top - Math.round(dy / MED_ROW_H)));
+        if (top === med.top) { return; }
+        med.top = top;
+        if (med.f && med.f.z === 'grid') {
+            var row = Math.floor(med.f.i / MED_COLS), keep = Math.max(top, Math.min(top + seen - 1, row));
+            med.f.i = Math.min(med.items.length - 1, keep * MED_COLS + med.f.i % MED_COLS);
+        }
+        medRenderGrid();
+    }
+
+    function onTouchEnd(e) {
+        var p = e.changedTouches ? e.changedTouches[0] : e;
+        var dx = p.clientX - touch.x, dy = p.clientY - touch.y, ax = Math.abs(dx), ay = Math.abs(dy);
+        if (Date.now() - touch.t > 800 || Math.max(ax, ay) < 60) { return; }   // a tap or a slow drag
+        touch.swipedAt = Date.now();
+        if (saver.on) { saverArm(); saverShow(false); return; }
+        // Lists and long pages scroll under the finger by themselves; a swipe only turns pages, and
+        // goes to the next camera, photo or video. In panels it does nothing, so a stray swipe can't
+        // change a setting.
+        if (ax > ay) {
+            if (mode === 'dock') {
+                var dir = dx < 0 ? 1 : -1;
+                if (hasSide(page, dir > 0 ? 'r' : 'l')) { tabFocus = null; saverArm(); showPage(neighbor(page, dir)); }
+            } else if (mode === 'camera' || mode === 'video' || mode === 'media') {
+                press(dx < 0 ? KEY.RIGHT : KEY.LEFT);
+            }
+        } else if (mode === 'dock' && page === P_MUS) {
+            musDrag(dy / stageScale());          // these lists are drawn, not scrolled: move them by the swipe
+        } else if (mode === 'dock' && page === P_MED) {
+            medDrag(dy / stageScale());
+        }
+    }
+
+    function updateBack() {
+        var b = $('fridgeBack');
+        var on = mode !== 'dock';
+        if (b && b.hidden === on) { b.hidden = !on; }
+    }
+
+    function touchInit() {
+        document.body.className += ' haven-touch';
+        var b = document.createElement('div');
+        b.id = 'fridgeBack';
+        b.hidden = true;
+        b.innerHTML = '&times;';
+        $('stage').appendChild(b);
+        var st = $('stage');
+        st.addEventListener('click', onTap);
+        st.addEventListener('touchstart', onTouchStart, true);
+        st.addEventListener('touchend', onTouchEnd, true);
+        st.addEventListener('click', function () { if (cfg.full) { goFull(true); } }, true);
+        window.addEventListener('resize', function () { lay = {}; });
+        window.addEventListener('haven-stage', layoutChanged);
+    }
+
     // ------------------------------------------------------------------ lifecycle
 
     function onVisibility() {
@@ -9531,7 +6345,6 @@
             clearTimeout(saver.timer);
             saverShow(false);
             ntClear();
-            if (cfg.bl) { blStop(true); }
             clearTimeout(camStill.timer);
             wallTimer = null;
             updateFx();
@@ -9541,7 +6354,6 @@
             if (Date.now() - haListAt > 5 * 60000) { refreshHaWalls(); }
             scheduleWalls();
             saverArm();
-            blStart();
             if (!ha.ws && !ha.authFailed) { ha.retryMs = 2000; haConnect(); }
             musUnhold('hidden', false);             // waits, paused, for Play
             nt.visibleAt = Date.now();
@@ -9552,19 +6364,12 @@
     function init() {
         build();
         musInit();
-        focus = cfg.focus || 0;
         page = -1;                 // no screen yet: pagesUpdate opens the first one
         pagesUpdate();
-        buildDock();
-        H.registerKey('ColorF2Yellow');
-        H.registerKey('ColorF3Blue');
-        H.registerKey('ChannelUp');
-        H.registerKey('ChannelDown');
-        each(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind'], function (n) { H.registerKey(n); });
         document.addEventListener('keydown', onKey);
+        touchInit();
         document.addEventListener('visibilitychange', onVisibility);
         tickClock();
-        renderDock();
         // Built-in wallpaper first so the screen is never empty, Home Assistant ones join the rotation.
         if ((cfg.source === 'ha' || onlineOn()) && builtinWalls.length) {
             showWall(builtinWalls[wallPos % builtinWalls.length], 0);
@@ -9575,19 +6380,9 @@
         refreshHaWalls();
         scheduleWalls();
         saverArm();
-        blStart();
         renderWidgets();
-        H.apps.list(function (list) {
-            if (list) { installedApps = list; }
-            dockSignature = '';      // app names and icons are known now
-            buildDock();
-        });
         H.ready();
         haConnect();
-        libPagesUpdate();
-        if (jfSignedIn()) {
-            setTimeout(function () { jfVerify().then(null, function () { if (!jfSignedIn()) { jfOnSessionChange(); } }); }, 1500);
-        }
     }
 
     init();

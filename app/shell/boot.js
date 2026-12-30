@@ -1,26 +1,26 @@
-/* Haven shell: the part that is installed on the TV and almost never changes.
+/* Haven shell: the page the fridge's browser opens. It almost never changes.
  *
  * It loads the design (design/style.css + design/design.js) from one of three places:
  *   pending   a new version just downloaded from Home Assistant, on trial
  *   current   the last version from Home Assistant that started cleanly
- *   built-in  the copy packaged in the .wgt (first run, safe mode, or nothing else works)
+ *   built-in  the copy next to this page (first run, safe mode, or nothing else works)
  *
  * The design must call Haven.ready() once it has drawn itself. If it throws or does not
  * call ready() in time, the shell blocks that version and falls back to the previous one.
- * Pressing Red within a few seconds of launch forces the built-in design (safe mode).
+ * ?safe=1 in the address (or R within a few seconds of opening, on a keyboard) forces the
+ * built-in design (safe mode).
  *
- * window.Haven is the bridge the design uses for everything TV-specific.
- * Plain ES5: Tizen 4.0 runs an old Chromium.
+ * window.Haven is the bridge the design uses for storage, updates and Home Assistant's address.
+ * Plain ES5: fridge browsers can run an old Chromium.
  */
 (function () {
     'use strict';
 
     var SHELL_VERSION = '1.3.0';
     var CFG = window.HAVEN_SHELL_CONFIG || {};
-    var IS_TV = typeof window.tizen !== 'undefined' && !!window.tizen.application;
     var START_TIMEOUT_MS = 8000;
     var SAFE_WINDOW_MS = 6000;
-    var KEY_RED = 403, KEY_R = 82;
+    var KEY_R = 82;
     var bootAt = Date.now();
 
     // ------------------------------------------------------------------ storage
@@ -47,12 +47,25 @@
         }
     }
 
-    function sessionFlag(key, value) {
+    function sessionText(key, value) {
         try {
-            if (value === undefined) { return window.sessionStorage.getItem('haven.' + key) === '1'; }
-            if (value) { window.sessionStorage.setItem('haven.' + key, '1'); } else { window.sessionStorage.removeItem('haven.' + key); }
+            if (value === undefined) { return window.sessionStorage.getItem('haven.' + key) || ''; }
+            if (value) { window.sessionStorage.setItem('haven.' + key, value); } else { window.sessionStorage.removeItem('haven.' + key); }
         } catch (e) { /* no session storage */ }
-        return false;
+        return '';
+    }
+
+    function sessionFlag(key, value) {
+        return sessionText(key, value === undefined ? undefined : value ? '1' : '') === '1';
+    }
+
+    // Takes the named parameters out of the address, so out of history and any bookmark made from it.
+    function dropParams(names) {
+        try {
+            var re = new RegExp('^(' + names.join('|') + ')=');
+            var q = window.location.search.slice(1).split('&').filter(function (kv) { return kv && !re.test(kv); }).join('&');
+            window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+        } catch (e) { /* the address keeps them: harmless until the next reload */ }
     }
 
     function hash(s) {
@@ -82,20 +95,44 @@
 
     // ------------------------------------------------------------------ stage scaling
 
+    // The stage is 1080 px wide (the fridge's portrait screen) and as tall as the window's shape
+    // asks: 1560 in the fridge's browser with its bars, 1920 in full screen. Between 1350 and 2400,
+    // so a landscape computer window shows a narrow portrait stage instead of a squashed one.
+    var STAGE_W = 1080;
     function fit() {
         var stage = document.getElementById('stage');
-        var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-        var x = (window.innerWidth - 1920 * s) / 2;
-        var y = (window.innerHeight - 1080 * s) / 2;
-        stage.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+        var w = window.innerWidth || STAGE_W, h = window.innerHeight || 1560;
+        var sh = Math.max(1350, Math.min(2400, Math.round(STAGE_W * h / w)));
+        var s = Math.min(w / STAGE_W, h / sh);
+        stage.style.width = STAGE_W + 'px';
+        stage.style.height = sh + 'px';
+        stage.style.transform = 'translate(' + (w - STAGE_W * s) / 2 + 'px,' + (h - sh * s) / 2 + 'px) scale(' + s + ')';
+        if (sh !== fit.last) {
+            fit.last = sh;
+            try { window.dispatchEvent(new CustomEvent('haven-stage', { detail: { width: STAGE_W, height: sh } })); } catch (e) { /* old browser */ }
+        }
     }
 
     // ------------------------------------------------------------------ choose what to run
 
+    // Safe mode: ?safe=1 in the address, or R within a few seconds of opening. The address is
+    // cleaned at once, so the reload after a design update leaves safe mode as it should.
+    var askedSafe = /[?&]safe=1(&|$)/.test(window.location.search);
+    if (askedSafe) {
+        sessionFlag('safe', true);
+        dropParams(['safe']);
+    }
     var safe = sessionFlag('safe');
     var pending = sget('pending', null);
     var current = sget('current', null);
     var blocked = sget('blocked', {});
+    // As R does: the designs from Home Assistant are skipped until you edit them (or check again in Settings).
+    if (askedSafe) {
+        if (pending) { block(pending.hash); }
+        if (current) { block(current.hash); }
+        sset('pending', null);
+        pending = null;
+    }
 
     // Crash-loop guard: boots that never reached ready() pile up here.
     var boots = sget('boots', []);
@@ -165,7 +202,7 @@
             sset('notice', 'The saved design stopped working, so Haven switched to the built-in one. (' + reason + ')');
             reload();
         } else {
-            notice('Haven could not start: ' + reason + '. Press Red to retry.', 60000);
+            notice('Haven could not start: ' + reason + '. Reload the page to retry.', 60000);
         }
     }
 
@@ -193,8 +230,15 @@
 
     // ------------------------------------------------------------------ network
 
+    // Served by Home Assistant at .../local/haven/app/, the design folder is the one above it,
+    // so the fridge needs no address typed in.
+    function pageBase() {
+        var m = /^(https?:\/\/[^?#]*\/)app\/[^\/?#]*([?#].*)?$/i.exec(window.location.href);
+        return m ? m[1] : '';
+    }
+
     function base() {
-        return sget('base', CFG.base || '');
+        return sget('base', CFG.base || pageBase());
     }
 
     // Home Assistant API for the widgets: explicit haUrl, else the origin of "base".
@@ -204,10 +248,125 @@
             var m = /^(https?:\/\/[^\/]+)/i.exec(base());
             url = m ? m[1] : '';
         }
+        var auth = sget('haAuth', null);
         return {
             url: url.replace(/\/+$/, ''),
-            token: sget('haToken', null) || CFG.haToken || ''
+            // a long-lived token wins; otherwise the access token from signing in (see freshToken)
+            token: sget('haToken', null) || CFG.haToken || (auth && auth.access) || '',
+            signedIn: !!auth
         };
+    }
+
+    // ------------------------------------------------------- signing in to Home Assistant
+    //
+    // Home Assistant's own login (OAuth2, the flow its web page uses), so the fridge needs no
+    // long-lived token. client_id is this page's origin: Home Assistant accepts a redirect_uri on
+    // the same host without asking anything else. Only the refresh token is kept (localStorage
+    // of this page, never in /config/www); access tokens last 30 minutes and are renewed before
+    // each connection. A refresh token ends when the user removes it in their Home Assistant
+    // profile (Refresh tokens), or when it isn't used for 90 days.
+
+    function clientId() { return window.location.protocol + '//' + window.location.host + '/'; }
+    function redirectUri() { return window.location.protocol + '//' + window.location.host + window.location.pathname; }
+
+    function postForm(url, fields, cb) {
+        var body = [], k, xhr = new XMLHttpRequest(), done = false;
+        for (k in fields) { if (fields.hasOwnProperty(k)) { body.push(encodeURIComponent(k) + '=' + encodeURIComponent(fields[k])); } }
+        function finish(status, text) {
+            if (done) { return; }
+            done = true;
+            var json = null;
+            try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
+            cb(status, json);
+        }
+        try {
+            xhr.open('POST', url, true);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+            xhr.timeout = 15000;
+            xhr.onload = function () { finish(xhr.status, xhr.responseText); };
+            xhr.onerror = xhr.ontimeout = function () { finish(0, ''); };
+            xhr.send(body.join('&'));
+        } catch (e) {
+            finish(0, '');
+        }
+    }
+
+    function signIn() {
+        var url = haInfo().url;
+        if (!url) { notice('Set the Home Assistant address first (Settings > Home Assistant address).', 8000); return false; }
+        var state = String(Math.random()).slice(2) + String(Date.now());
+        sessionText('authState', state);
+        sessionFlag('authTried', true);
+        window.location.href = url + '/auth/authorize?response_type=code' +
+            '&client_id=' + encodeURIComponent(clientId()) +
+            '&redirect_uri=' + encodeURIComponent(redirectUri()) +
+            '&state=' + encodeURIComponent(state);
+        return true;
+    }
+
+    function signOut() {
+        var auth = sget('haAuth', null);
+        sset('haAuth', null);
+        if (auth && auth.refresh) {
+            // ends the refresh token on Home Assistant too; the page goes on either way
+            postForm(haInfo().url + '/auth/revoke', { token: auth.refresh }, function () {});
+        }
+    }
+
+    function storeTokens(json, old) {
+        sset('haAuth', {
+            access: json.access_token,
+            refresh: json.refresh_token || (old && old.refresh),
+            expires: Date.now() + (json.expires_in || 1800) * 1000
+        });
+    }
+
+    // cb(token or '', problem): a token valid for at least another minute. Without a login
+    // (long-lived token, or nothing) it answers at once with what haInfo has.
+    var refreshing = null;
+    function freshToken(cb, force) {
+        var auth = sget('haAuth', null), lt = sget('haToken', null) || CFG.haToken;
+        if (lt || !auth) { cb(lt || '', lt ? '' : 'not signed in'); return; }
+        if (!force && auth.access && auth.expires - Date.now() > 60000) { cb(auth.access, ''); return; }
+        if (refreshing) { refreshing.push(cb); return; }
+        refreshing = [cb];
+        postForm(haInfo().url + '/auth/token', { grant_type: 'refresh_token', refresh_token: auth.refresh, client_id: clientId() },
+            function (status, json) {
+                var w = refreshing, tok = '', why = '';
+                refreshing = null;
+                if (status === 200 && json && json.access_token) {
+                    storeTokens(json, auth);
+                    tok = json.access_token;
+                } else if (status === 400 || status === 403) {
+                    sset('haAuth', null);          // revoked or expired: sign in again
+                    why = 'signed out by Home Assistant';
+                } else {
+                    tok = auth.access || '';       // offline: the old token, the design retries later
+                    why = 'Home Assistant unreachable';
+                }
+                for (var i = 0; i < w.length; i++) { w[i](tok, why); }
+            });
+    }
+
+    // Back from Home Assistant's login page with ?code=...&state=...
+    function finishSignIn(next) {
+        var q = window.location.search;
+        var code = /[?&]code=([^&]+)/.exec(q), state = /[?&]state=([^&]+)/.exec(q);
+        if (!code) { next(); return; }
+        dropParams(['code', 'state']);       // the code is single-use
+        var want = sessionText('authState');
+        sessionText('authState', '');
+        if (!state || !want || decodeURIComponent(state[1]) !== want) {
+            notice('Sign-in ignored: it did not start on this page. Try again from Settings.', 10000);
+            next();
+            return;
+        }
+        postForm(haInfo().url + '/auth/token', { grant_type: 'authorization_code', code: decodeURIComponent(code[1]), client_id: clientId() },
+            function (status, json) {
+                if (status === 200 && json && json.access_token) { storeTokens(json, null); }
+                else { notice('Home Assistant sign-in failed (' + (status || 'no answer') + '). Try again from Settings.', 10000); }
+                next();
+            });
     }
 
     function normaliseBase(input) {
@@ -273,7 +432,7 @@
                 if (blocked[h]) { done('this version failed before; edit the files to try again'); return; }
                 if (pending && pending.hash === h && downloaded) { done('update waiting to be applied'); return; }
                 if (!sset('pending', { css: css, js: js, hash: h, fetched: Date.now() })) {
-                    done('not enough storage on the TV for the update');
+                    done('not enough storage in this browser for the update');
                     return;
                 }
                 pending = sget('pending', null);
@@ -300,65 +459,6 @@
         reload();
     }
 
-    // ------------------------------------------------------------------ apps
-
-    var installed = null, appWaiters = [];
-
-    function listApps(cb) {
-        if (!IS_TV) { cb(null, 'preview mode'); return; }
-        if (installed) { cb(installed); return; }
-        appWaiters.push(cb);
-        if (appWaiters.length > 1) { return; }
-        function flush(list, err) {
-            var w = appWaiters;
-            appWaiters = [];
-            for (var i = 0; i < w.length; i++) { w[i](list, err); }
-        }
-        try {
-            tizen.application.getAppsInfo(function (list) { installed = list; flush(list); },
-                function (e) { flush(null, e.message); });
-        } catch (e) {
-            flush(null, e.message);
-        }
-    }
-
-    // def: {name, ids: [...], match: RegExp}
-    function resolveApp(def, list) {
-        var i, j;
-        if (!list) { return null; }
-        for (i = 0; i < (def.ids || []).length; i++) {
-            for (j = 0; j < list.length; j++) { if (list[j].id === def.ids[i]) { return list[j]; } }
-        }
-        if (def.match) {
-            for (j = 0; j < list.length; j++) {
-                if (list[j].show !== false && def.match.test(list[j].name)) { return list[j]; }
-            }
-        }
-        return null;
-    }
-
-    function launchApp(def, cb) {
-        cb = cb || function () {};
-        if (!IS_TV) { cb(false, 'preview mode'); return; }
-        listApps(function (list) {
-            var info = resolveApp(def, list);
-            var ids = info ? [info.id] : (def.ids || []).slice(0);
-            (function attempt(n) {
-                if (n >= ids.length) { cb(false, 'not found'); return; }
-                try {
-                    tizen.application.launch(ids[n], function () { cb(true); }, function () { attempt(n + 1); });
-                } catch (e) {
-                    attempt(n + 1);
-                }
-            }(0));
-        });
-    }
-
-    function registerKey(name) {
-        if (!IS_TV) { return; }
-        try { tizen.tvinputdevice.registerKey(name); } catch (e) { /* key stays with the system */ }
-    }
-
     // ------------------------------------------------------------------ safe mode
 
     function enterSafeMode() {
@@ -372,7 +472,6 @@
     // ------------------------------------------------------------------ bridge
 
     window.Haven = {
-        isTV: IS_TV,
         shellVersion: SHELL_VERSION,
 
         ready: function () {
@@ -426,15 +525,12 @@
 
         // {url, token} for Home Assistant's API. The design must never display the token.
         ha: haInfo,
+        freshToken: freshToken,
+        signIn: signIn,
+        signOut: signOut,
 
         fetchText: fetchText,
-        registerKey: registerKey,
         notice: notice,
-        apps: {
-            list: listApps,
-            resolve: function (def) { return resolveApp(def, installed); },
-            launch: launchApp
-        },
 
         // Design-owned settings, namespaced so they never collide with the shell's.
         get: function (key, fallback) { return sget('design.' + key, fallback); },
@@ -443,17 +539,21 @@
 
     // ------------------------------------------------------------------ events
 
+    // A key or a tap is activity: a downloaded update waits until the screen has been left alone.
+    function touched() { lastKeyAt = Date.now(); if (downloaded) { scheduleApply(); } }
+
     document.addEventListener('keydown', function (e) {
-        lastKeyAt = Date.now();
         var k = e.keyCode;
         var inSafeWindow = Date.now() - bootAt < SAFE_WINDOW_MS;
-        if ((k === KEY_RED || (k === KEY_R && !IS_TV)) && (inSafeWindow || failed)) {
+        if (k === KEY_R && (inSafeWindow || failed)) {
             e.stopPropagation();
             e.preventDefault();
             if (failed && mode === 'built-in') { reload(); } else if (!safe) { enterSafeMode(); }
         }
-        if (downloaded) { scheduleApply(); }
+        touched();
     }, true);
+    document.addEventListener('touchstart', touched, true);
+    document.addEventListener('mousedown', touched, true);
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) { return; }
@@ -465,18 +565,28 @@
 
     // ------------------------------------------------------------------ go
 
-    if (!IS_TV) {
-        // Desktop preview against test servers:
-        //   ?base=http://localhost:8123/local/haven/  &ha=http://localhost:8124  &token=...
-        var q = window.location.search, m;
-        m = /[?&]base=([^&]+)/.exec(q);
-        if (m) { sset('base', normaliseBase(decodeURIComponent(m[1]))); }
-        m = /[?&]ha=([^&]+)/.exec(q);
-        if (m) { sset('haUrl', decodeURIComponent(m[1])); }
-        m = /[?&]token=([^&]*)/.exec(q);
-        if (m) { sset('haToken', decodeURIComponent(m[1]) || null); }
+    // Addresses from the page's own address, kept for next time:
+    //   ?base=http://192.168.1.10:8123/local/haven/  &ha=http://192.168.1.10:8123  &token=...
+    var q = window.location.search, m;
+    m = /[?&]base=([^&]+)/.exec(q);
+    if (m) { sset('base', normaliseBase(decodeURIComponent(m[1]))); }
+    m = /[?&]ha=([^&]+)/.exec(q);
+    if (m) { sset('haUrl', decodeURIComponent(m[1])); }
+    m = /[?&]token=([^&]*)/.exec(q);
+    if (m) {
+        sset('haToken', decodeURIComponent(m[1]) || null);
+        dropParams(['token']);
     }
-    registerKey('ColorF0Red');
     fit();
-    if (mode === 'built-in') { loadBuiltIn(); } else { loadBundle(bundle); }
+    finishSignIn(function () {
+        // Published to Home Assistant (.../haven/app/, by tools/publish_app.py) and no way in yet: go
+        // to its login page once per visit. Only then: a computer test against tools/serve.py has
+        // no login page.
+        var info = haInfo(), origin = window.location.protocol + '//' + window.location.host;
+        var published = pageBase() !== '' && base() === pageBase();
+        if (!info.token && published && info.url === origin && !sessionFlag('authTried') && !/[?&]nologin=1(&|$)/.test(window.location.search)) {
+            if (signIn()) { return; }
+        }
+        if (mode === 'built-in') { loadBuiltIn(); } else { loadBundle(bundle); }
+    });
 }());

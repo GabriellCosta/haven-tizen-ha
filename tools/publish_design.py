@@ -7,7 +7,7 @@ TARGET is the haven folder on Home Assistant, for example the Samba share:
     Windows:  python tools\\publish_design.py \\\\homeassistant\\config\\www\\haven
     macOS:    python3 tools/publish_design.py /Volumes/config/www/haven
 Copies app/design/style.css and app/design/design.js into TARGET/design/.
-The TV picks the change up on its next check (launch, return to Haven, or every 15 min).
+The fridge picks the change up on its next check (opening, coming back to Haven, or every 15 min).
 """
 import os
 import shutil

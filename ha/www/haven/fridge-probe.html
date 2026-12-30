@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haven fridge probe</title>
+<!--
+  What can this screen's browser do? Open it on the fridge:
+    http://<HA-IP>:8123/local/haven/fridge-probe.html
+  or, served from a computer with tools/serve.py (the results then also print in its terminal):
+    http://<computer-IP>:8123/local/haven/fridge-probe.html?ha=http://<HA-IP>:8123
+  Nothing is installed or kept: the storage test writes one test value and removes it at once,
+  and the Home Assistant test only opens a connection, without a token. Plain ES5 for old engines.
+-->
+<style>
+  html, body { margin: 0; background: #10141f; color: #fff; font: 20px/1.4 "SamsungOne", "Tizen Sans", sans-serif; }
+  h1 { font-size: 28px; margin: 16px; }
+  table { border-collapse: collapse; margin: 0 16px; width: calc(100% - 32px); }
+  td { border-bottom: 1px solid #2a3248; padding: 8px 6px; vertical-align: top; word-break: break-all; }
+  td:first-child { color: #9fb0d8; width: 34%; word-break: normal; }
+  .yes { color: #7be07b; } .no { color: #ff8a80; }
+  #touch { margin: 16px; padding: 28px 18px; background: #1d2740; border-radius: 12px; touch-action: none; }
+  #status { margin: 16px; color: #ffd27a; }
+  #ha { margin: 16px; }
+  a { color: #8fc2ff; }
+  textarea { margin: 0 16px 24px; width: calc(100% - 32px); height: 180px; font: 14px monospace; background: #0b0e16; color: #cfd8f0; }
+</style>
+</head>
+<body>
+<h1>Haven fridge probe</h1>
+<div id="status">Checking…</div>
+<table id="out"></table>
+<div id="touch">Tap here, then swipe left or right here: <span id="touchres">nothing yet</span></div>
+<div id="ha">Last test: <a id="halink" href="#">open Home Assistant's own dashboard</a>. Does it load, and can you sign in?</div>
+<textarea id="json" readonly></textarea>
+<script>
+(function () {
+    var info = {};
+    var out = document.getElementById('out');
+    var json = document.getElementById('json');
+
+    function show() { json.value = JSON.stringify(info, null, 2); }
+    function row(k, v) {
+        info[k] = v;
+        var tr = document.createElement('tr');
+        var a = document.createElement('td');
+        var b = document.createElement('td');
+        a.textContent = k;
+        if (v === true || v === false) { b.className = v ? 'yes' : 'no'; b.textContent = v ? 'yes' : 'no'; }
+        else { b.textContent = String(v); }
+        tr.appendChild(a); tr.appendChild(b); out.appendChild(tr);
+        show();
+    }
+    function safe(fn, dflt) { try { return fn(); } catch (e) { return dflt === undefined ? 'error: ' + e.message : dflt; } }
+    function param(name) {
+        var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+        return m ? decodeURIComponent(m[1]) : null;
+    }
+
+    // When served by tools/serve.py, each result goes back so it prints in the terminal.
+    // On Home Assistant this POST simply fails; nothing is sent anywhere else.
+    function report() {
+        try {
+            var x = new XMLHttpRequest();
+            x.open('POST', 'probe-report', true);
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.send(JSON.stringify(info));
+        } catch (e) { /* ignore */ }
+    }
+
+    // The most this browser keeps for one site, up to 4 million characters. Haven keeps its
+    // design (about 0.85 million characters) twice while an update downloads.
+    function storageSpace() {
+        var sizes = [500000, 1000000, 2000000, 4000000], ok = 0, s = 'x', i;
+        try {
+            for (i = 0; i < sizes.length; i++) {
+                while (s.length < sizes[i]) { s += s; }
+                localStorage.setItem('_haven_probe', s.slice(0, sizes[i]));
+                ok = sizes[i];
+            }
+        } catch (e) { /* full: ok is the last size that fitted */ }
+        try { localStorage.removeItem('_haven_probe'); } catch (e2) { /* nothing stored */ }
+        return ok ? 'at least ' + (ok / 1000000) + ' million characters' : 'none';
+    }
+
+    row('userAgent', navigator.userAgent);
+    row('platform', navigator.platform);
+    row('language', navigator.language);
+    row('screen', screen.width + ' x ' + screen.height);
+    row('window (inner, CSS px)', window.innerWidth + ' x ' + window.innerHeight);
+    row('devicePixelRatio', window.devicePixelRatio);
+    row('orientation', safe(function () { return screen.orientation ? screen.orientation.type : (window.orientation !== undefined ? window.orientation : 'unknown'); }));
+    row('touch events', 'ontouchstart' in window);
+    row('pointer events', !!window.PointerEvent);
+    row('coarse pointer (finger)', safe(function () { return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); }, false));
+    row('maxTouchPoints', navigator.maxTouchPoints || 0);
+    row('fullscreen API', !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen));
+    row('screen wake lock', !!(navigator.wakeLock));
+    row('localStorage space', safe(storageSpace, 'none'));
+    row('WebSocket', typeof WebSocket !== 'undefined');
+    row('fetch', typeof fetch !== 'undefined');
+    row('Promise', typeof Promise !== 'undefined');
+    // Haven is ES5. These only hint whether Home Assistant's own dashboard can run here.
+    row('ES2017 (async functions)', safe(function () { new Function('return async function () {}'); return true; }, false));
+    row('ES modules', safe(function () { return 'noModule' in document.createElement('script'); }, false));
+    row('custom elements', !!window.customElements);
+    row('shadow DOM', !!(document.documentElement.attachShadow));
+    row('video: H.264 mp4', safe(function () { return document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') || 'no'; }));
+    row('video: HLS', safe(function () { return document.createElement('video').canPlayType('application/vnd.apple.mpegurl') || 'no'; }));
+
+    // Tizen / Samsung device APIs: present in installed apps, almost never in a browser
+    row('window.tizen', typeof window.tizen !== 'undefined');
+    row('tizen.application', safe(function () { return !!window.tizen.application; }, false));
+    row('tizen.tvinputdevice', safe(function () { return !!window.tizen.tvinputdevice; }, false));
+    row('window.webapis', typeof window.webapis !== 'undefined');
+    if (window.tizen && tizen.systeminfo) {
+        var caps = ['http://tizen.org/feature/platform.version', 'http://tizen.org/feature/profile',
+                    'http://tizen.org/system/model_name', 'http://tizen.org/system/platform.name'];
+        for (var i = 0; i < caps.length; i++) {
+            (function (c) { row(c.replace('http://tizen.org/', ''), safe(function () { return tizen.systeminfo.getCapability(c); })); })(caps[i]);
+        }
+    }
+
+    // Touch test: each result is recorded and reported
+    var tr = document.getElementById('touchres');
+    var tz = document.getElementById('touch');
+    var sx = null, touched = false, seen = [];
+    function touchResult(t) {
+        tr.textContent = t;
+        if (seen.indexOf(t) >= 0) { return; }       // report each kind once
+        seen.push(t);
+        info['touch test'] = seen.join(', ');
+        show();
+        report();
+    }
+    tz.addEventListener('touchstart', function (e) { touched = true; sx = e.touches[0].clientX; });
+    tz.addEventListener('touchend', function (e) {
+        var dx = sx === null ? 0 : e.changedTouches[0].clientX - sx;
+        sx = null;
+        touchResult(Math.abs(dx) > 60 ? 'swipe ' + (dx > 0 ? 'right' : 'left') : 'tap');
+    });
+    tz.addEventListener('click', function () { if (!touched) { touchResult('click only (no touch events)'); } });
+
+    // Home Assistant WebSocket: only checks that HA answers "auth_required". No token is sent.
+    var ha = (param('ha') || location.protocol + '//' + location.host).replace(/\/+$/, '');
+    document.getElementById('halink').href = ha + '/';
+    var st = document.getElementById('status');
+    var done = false;
+    function wsResult(text, status) {
+        if (done) { return; }
+        done = true;
+        row('HA WebSocket (' + ha + ')', text);
+        st.textContent = status;
+        report();
+    }
+    if (typeof WebSocket === 'undefined') {
+        wsResult('no WebSocket in this browser', 'Done. No WebSocket: Haven widgets cannot work in this browser.');
+        return;
+    }
+    try {
+        var ws = new WebSocket(ha.replace(/^http/i, 'ws') + '/api/websocket');
+        ws.onmessage = function (m) {
+            var t = safe(function () { return JSON.parse(m.data).type; });
+            try { ws.close(); } catch (e) { /* closed */ }
+            wsResult(t === 'auth_required' ? 'reachable (' + t + ')' : 'answered: ' + t, 'Done. Now try the touch box and the link, then photograph the screen or copy the text below.');
+        };
+        ws.onerror = function () { wsResult('failed to connect', 'Done (Home Assistant not reachable from here). Now try the touch box.'); };
+    } catch (e) {
+        wsResult('error: ' + e.message, 'Done (could not open a connection). Now try the touch box.');
+    }
+    setTimeout(function () { wsResult('timed out', 'Done (Home Assistant timed out). Now try the touch box.'); }, 8000);
+})();
+</script>
+</body>
+</html>

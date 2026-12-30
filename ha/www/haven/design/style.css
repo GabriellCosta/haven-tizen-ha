@@ -1,8 +1,8 @@
 /* Haven design styles. Editable on Home Assistant at /config/www/haven/design/style.css.
-   Written for the Tizen 4.0 web engine (2018 Samsung TVs, Chromium ~56):
-   no CSS grid, no backdrop-filter, and only transform/opacity animations so the
-   compositor does the work and the weak TV CPU stays idle.
-   The shell owns #stage (1920x1080, scaled to the screen); the design sets its theme
+   Written for an old web engine (it began on 2018 Samsung TVs, Chromium ~56, and a fridge's
+   browser may be as old): no CSS grid, no backdrop-filter, and only transform/opacity animations so the
+   compositor does the work and a weak CPU stays idle.
+   The shell owns #stage (1080 wide, 1350-2400 tall, scaled to the screen); the design sets its theme
    class (theme-dark / theme-light) and everything lives inside it. */
 
 /* A theme can bring its own typeface: #stage uses var(--font), and a theme entry sets it.
@@ -161,16 +161,16 @@
 }
 
 /* ---------------------------------------------------------- Weather page */
-/* Flex and margins only: Tizen 4's engine has no CSS grid, flex gap or inset. */
+/* Flex and margins only: old engines have no CSS grid, flex gap or inset. */
 
-#pageWeather { left: 3840px; }       /* 3rd page */
+#pageWeather { left: 2160px; }       /* 3rd page */
 
 #wxArea {
     position: absolute;
     left: 0;
     top: 0;
-    width: 1920px;
-    height: 1080px;
+    width: 100%;
+    height: 100%;
     transition: opacity 0.4s ease;
 }
 
@@ -303,249 +303,6 @@
 .theme-dark .wday.focused .wi-cloud2 { fill: #8e9aae; }
 .wday.focused .wi-rain { stroke: var(--wx-focus); }
 .theme-light .wday.focused .wi-cloud, .theme-light .wday.focused .wi-snow { fill: #fff; stroke: none; }
-
-/* ---------------------------------------------------------- Jellyfin panel (Settings > Jellyfin) */
-
-.panel.jfpanel { width: 1240px; }
-.jfpanel h2 { display: flex; align-items: center; }
-.jflogo { width: 50px; height: 50px; margin-right: 18px; }
-.jfmsg { margin: -6px 0 18px; font-size: 23px; color: var(--panel-dim); line-height: 1.45; }
-.jfmsg.err { color: #ff9b8f; }
-
-#jfRows li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 28px;
-    margin-bottom: 4px;
-    border-radius: calc(14px * var(--r));
-    font-size: 27px;
-}
-
-#jfRows li .value { max-width: 760px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: 0.7; }
-#jfRows li .value.opt:before { content: "\2039  "; opacity: 0; }
-#jfRows li .value.opt:after { content: "  \203A"; opacity: 0; }
-#jfRows li.focused { background: var(--focus-bg); color: var(--focus-fg); }
-#jfRows li.focused .value { opacity: 1; }
-#jfRows li.focused .value.opt:before, #jfRows li.focused .value.opt:after { opacity: 0.6; }
-#jfRows li.off { opacity: 0.4; }
-#jfRows li.info .value { opacity: 0.6; font-size: 23px; }
-
-#jfRows li.jfin input {
-    width: 700px;
-    padding: 10px 18px;
-    font-size: 26px;
-    color: var(--panel-fg);
-    background: var(--panel-soft);
-    border: 2px solid var(--panel-border);
-    border-radius: calc(12px * var(--r));
-    outline: none;
-}
-
-#jfRows li.jfin.focused input { color: var(--focus-fg); background: rgba(255, 255, 255, 0.6); border-color: rgba(0, 0, 0, 0.2); }
-
-#jfRows li.jfsec {
-    margin: 16px 0 2px;
-    padding: 0 28px;
-    font-size: 19px;
-    font-weight: 600;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    color: var(--panel-dim);
-}
-
-#jfRows li.jfcapsrow { display: block; padding: 8px 28px 10px; }
-.jfcaps { display: flex; flex-wrap: wrap; }
-.jfcaps .cap { margin: 0 10px 10px 0; padding: 6px 14px; border-radius: calc(10px * var(--r)); font-size: 20px; background: rgba(120, 220, 140, 0.16); color: #3fa45a; }
-.theme-dark .jfcaps .cap { color: #9be8ac; }
-.jfcaps .cap.no { background: rgba(128, 128, 128, 0.12); color: var(--panel-dim); }
-.jfnote { font-size: 20px; line-height: 1.5; color: var(--panel-dim); }
-
-.jfsteps { margin: 0 0 6px; padding-left: 34px; font-size: 26px; line-height: 1.6; }
-.jfcode { display: flex; justify-content: center; margin: 22px 0 26px; }
-.jfcode span {
-    width: 104px;
-    height: 132px;
-    margin: 0 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 80px;
-    font-weight: 600;
-    border-radius: calc(18px * var(--r));
-    background: var(--panel-soft);
-    border: 2px solid var(--panel-border);
-}
-.jfcode span.gap { width: 28px; background: none; border: 0; }
-
-/* ---------------------------------------------------------- Library page (Jellyfin) */
-/* Flex and margins only (no grid or gap on Tizen 4); the poster grid is absolutely positioned. */
-
-#pageLibrary { left: 7680px; }       /* 5th page, only while signed in to Jellyfin */
-
-#libArea {
-    position: absolute;
-    left: 70px;                      /* clip edge 40px left of the cards, so a focused card's zoom and ring fit */
-    right: 0;
-    top: 140px;
-    height: 870px;
-    overflow: hidden;
-}
-
-#libArea.fade-t { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 92%, transparent 100%); }
-
-#libTrack { position: absolute; left: 40px; right: 0; top: 0; transition: transform 0.25s ease-out; will-change: transform; }
-
-#libArea h3 {
-    margin: 0 0 16px 4px;
-    font-size: 22px;
-    font-weight: 600;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    color: var(--fg-dim);
-}
-
-#libArea h3 span { margin-left: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; }
-
-.lrow, .lall, #libGrid { position: absolute; left: 0; right: 0; }
-.lrow { left: -40px; padding-left: 40px; height: 351px; overflow: hidden; }
-#libRA { height: 426px; }
-.lstrip { display: flex; transition: transform 0.25s ease-out; will-change: transform; }
-
-.lcard { width: 200px; margin-right: 22px; flex: none; }
-.lcard .art {
-    position: relative;
-    width: 200px;
-    height: 300px;
-    border-radius: calc(16px * var(--r));
-    background: var(--card-bg) center / cover no-repeat;
-    transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
-}
-.lcard.wide { width: 400px; }
-.lcard.wide .art { width: 400px; height: 225px; border-radius: calc(18px * var(--r)); overflow: hidden; }
-.lcard.small { width: 150px; }
-.lcard.small .art { width: 150px; height: 225px; border-radius: calc(12px * var(--r)); }
-.lcard .nm { margin-top: 12px; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lcard .sub { margin-top: 3px; font-size: 18px; color: var(--fg-dim); }
-.lcard.focused .art { transform: scale(1.06); box-shadow: 0 0 0 5px var(--focus-bg), 0 24px 50px rgba(0, 0, 0, 0.5); }
-.lcard.wait .art { opacity: 0.35; }
-.lcard .pbar { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 6px; border-radius: calc(3px * var(--r)); background: rgba(255, 255, 255, 0.3); }
-.lcard .pbar b { display: block; height: 100%; border-radius: calc(3px * var(--r)); background: var(--bar); }
-.lcard .tick {
-    position: absolute;
-    right: 10px;
-    top: 10px;
-    width: 32px;
-    height: 32px;
-    border-radius: calc(16px * var(--r));
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff;
-    font-size: 20px;
-    line-height: 32px;
-    text-align: center;
-}
-.lcard .noart { position: absolute; left: 14px; right: 14px; bottom: 18px; font-size: 22px; font-weight: 600; text-align: center; }
-
-#libGrid { height: 1px; }
-#libGrid .lcard { position: absolute; }
-.lnone { font-size: 24px; color: var(--fg-dim); padding: 20px 4px; }
-
-.lchips { display: flex; }
-.lchip {
-    margin-right: 10px;
-    padding: 9px 22px;
-    border-radius: calc(24px * var(--r));
-    font-size: 21px;
-    color: var(--fg-dim);
-    background: var(--card-bg);
-    border: 2px solid var(--card-border);
-}
-.lchip.on { color: var(--fg); background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.35); }
-.theme-light .lchip.on { background: rgba(0, 0, 0, 0.1); border-color: rgba(0, 0, 0, 0.25); }
-.lchip.focused { background: var(--focus-bg); color: var(--focus-fg); border-color: var(--focus-bg); }
-
-/* A to Z rail, shown while moving through the grid */
-#libRail {
-    position: absolute;
-    right: 40px;
-    top: 20px;
-    bottom: 20px;
-    width: 40px;
-    display: none;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 17px;
-    color: var(--fg-dim);
-}
-#libRail.show { display: flex; }
-#libRail i { font-style: normal; width: 32px; height: 26px; line-height: 26px; text-align: center; border-radius: calc(13px * var(--r)); }
-#libRail i.on { background: var(--focus-bg); color: var(--focus-fg); font-weight: 700; }
-
-/* details view, over the Library page */
-#libDetail { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: none; z-index: 1; }
-#libDetail.open { display: block; }
-#libDetail .dback { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #05080e center / cover no-repeat; }
-#libDetail .dshade {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    background: linear-gradient(to right, rgba(5, 8, 14, 0.94) 0%, rgba(5, 8, 14, 0.86) 38%, rgba(5, 8, 14, 0.2) 75%),
-                linear-gradient(to top, rgba(5, 8, 14, 0.9) 0%, rgba(5, 8, 14, 0) 40%);
-}
-#libDetail .det { position: absolute; left: 110px; top: 160px; width: 1100px; color: #fff; }
-#libDetail h1 { margin: 0; font-size: 72px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; }
-#libDetail .meta { display: flex; flex-wrap: wrap; align-items: center; margin-top: 16px; font-size: 25px; color: rgba(255, 255, 255, 0.7); }
-#libDetail .meta span { margin-right: 22px; }
-#libDetail .meta .rate { margin: 0; padding: 0 8px; font-size: 20px; border: 2px solid rgba(255, 255, 255, 0.6); border-radius: calc(6px * var(--r)); }
-#libDetail .meta .rstar { margin: 0; color: #ffd27a; }     /* not .star: that's the effects' twinkling star */
-#libDetail .genres { margin-top: 12px; font-size: 23px; color: rgba(255, 255, 255, 0.7); }
-#libDetail .ov {
-    max-width: 920px;
-    max-height: 152px;
-    overflow: hidden;
-    margin-top: 20px;
-    font-size: 26px;
-    line-height: 1.45;
-    color: rgba(255, 255, 255, 0.88);
-}
-#libDetail .badges { display: flex; flex-wrap: wrap; margin-top: 22px; }
-#libDetail .badge {
-    margin: 0 10px 10px 0;
-    padding: 6px 12px;
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    border-radius: calc(8px * var(--r));
-    background: rgba(255, 255, 255, 0.14);
-}
-#libDetail .badge.ok { background: rgba(120, 220, 140, 0.18); color: #9be8ac; }
-#libDetail .badge.warn { background: rgba(255, 170, 90, 0.2); color: #ffc58f; }
-#libDetail .dwarn { max-width: 900px; font-size: 21px; color: #ffc58f; }
-#libDetail .btns { display: flex; margin-top: 26px; }
-#libDetail .btn {
-    display: flex;
-    align-items: center;
-    margin-right: 16px;
-    padding: 18px 30px;
-    white-space: nowrap;
-    font-size: 25px;
-    font-weight: 600;
-    border-radius: calc(40px * var(--r));
-    background: rgba(12, 16, 26, 0.55);
-    border: 2px solid rgba(255, 255, 255, 0.12);
-    transition: transform 0.15s ease-out;
-}
-#libDetail .btn.focused { background: #fff; color: #111; border-color: #fff; transform: scale(1.05); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); }
-#libDetail .btn .ic { margin-right: 12px; font-size: 22px; }
-#libDetail .btn small { margin-left: 10px; font-size: 21px; font-weight: 400; opacity: 0.7; }
-#libDetail .resbar { width: 340px; height: 6px; margin-top: 14px; border-radius: calc(3px * var(--r)); background: rgba(255, 255, 255, 0.25); }
-#libDetail .resbar b { display: block; height: 100%; border-radius: calc(3px * var(--r)); background: var(--bar); }
-#libDetail .dsim { position: absolute; left: 70px; right: 0; bottom: 70px; overflow: hidden; }
-#libDetail .dsim h3 { margin: 0 0 14px 44px; font-size: 22px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255, 255, 255, 0.62); }
-#libDetail .dsim .lstrip { padding: 10px 0 10px 40px; }
 
 /* ---------------------------------------------------------- seasonal effects */
 
@@ -822,16 +579,15 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     letter-spacing: 0.5px;
 }
 
-
 /* ---------------------------------------------------------- pages */
 
-/* Three 1920 px pages side by side; the strip slides (see showPage). */
+/* 1080 px pages side by side; the strip slides (see showPage). */
 #pages {
     position: absolute;
     left: 0;
     top: 0;
-    width: 1920px;
-    height: 1080px;
+    width: 100%;
+    height: 100%;
     transition: transform 0.4s ease-out;
     will-change: transform;
 }
@@ -839,13 +595,13 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 .page {
     position: absolute;
     top: 0;
-    width: 1920px;
-    height: 1080px;
+    width: 100%;
+    height: 100%;
 }
 
 #pageHome { left: 0; }
-#pageControls { left: 1920px; }
-#pageCameras { left: 5760px; }       /* 4th page */
+#pageControls { left: 1080px; }
+#pageCameras { left: 3240px; }       /* 4th page */
 
 /* darker backdrop behind Controls and Cameras so the tiles read well */
 #veil {
@@ -895,8 +651,7 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 
 /* the toolbar has the focus (Up from the top of any page) */
 #tabs.nav { border-color: var(--focus-bg); }
-#tabs .tab.focused { color: var(--fg); box-shadow: 0 0 0 3px var(--focus-bg); transform: scale(1.08); }
-#tabs .tab.on.focused { color: var(--focus-fg); box-shadow: 0 0 0 3px var(--card-bg), 0 0 0 6px var(--focus-bg); }
+#tabs .tab.on.focused { color: var(--focus-fg); }
 
 #dots {
     position: absolute;
@@ -1005,11 +760,7 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     transition: opacity 0.4s ease;
 }
 
-#senBox.nodock { height: 772px; }
 #senBox.stale { opacity: 0.6; }
-#senBox.fade-t { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 100%); }
-#senBox.fade-b { -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%); }
-#senBox.fade-t.fade-b { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 90%, transparent 100%); }
 
 #sensors {
     position: absolute;
@@ -1021,12 +772,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     transition: transform 0.25s ease-out;
     will-change: transform;
 }
-
-/* where you are when the cards scroll */
-#senBar { display: none; position: absolute; left: 1864px; top: 150px; width: 6px; height: 340px;   /* ends above the page arrow */ border-radius: calc(3px * var(--r)); background: var(--card-bg); }
-#senBar.nodock { height: 732px; }
-#senBar.show { display: block; }
-#senBar b { display: block; width: 6px; border-radius: calc(3px * var(--r)); background: var(--fg-dim); transition: transform 0.25s ease-out; }
 
 .scard {
     position: relative;
@@ -1083,9 +828,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 }
 
 #ctlArea.stale { opacity: 0.6; }
-#ctlArea.fade-t { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 7%, #000 100%); }
-#ctlArea.fade-b { -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 93%, transparent 100%); }
-#ctlArea.fade-t.fade-b { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%); }
 
 #ctlTrack {
     position: absolute;
@@ -1208,10 +950,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     z-index: 2;
 }
 
-/* up / down arrows when more rooms are above or below */
-.dockMore.vmore { right: 24px; transform: rotate(90deg); }
-#ctlMoreU { top: 140px; bottom: auto; }
-#ctlMoreD { bottom: 90px; }
 
 /* ---------------------------------------------------------- Cameras: adaptive grid */
 
@@ -1296,132 +1034,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 .camtile.s .play svg { width: 34px; height: 34px; }
 .camtile.s.focused { transform: scale(1.03); }
 
-/* ---------------------------------------------------------- dock */
-
-/* The track slides sideways when there are more tiles than fit (see scrollDock). */
-#dock {
-    position: absolute;
-    left: 110px;
-    right: 110px;
-    bottom: 150px;
-    height: 300px;
-}
-
-#dockTrack {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    display: flex;
-    align-items: flex-end;
-    white-space: nowrap;
-    transition: transform 0.25s ease-out;
-    will-change: transform;
-}
-
-.tile {
-    flex-shrink: 0;
-    margin: 0 26px;
-    text-align: center;
-}
-
-/* five or more tiles: a little smaller, so five still fit without scrolling */
-#dock.compact .tile { margin: 0 14px; }
-#dock.compact .tile.big .face { width: 300px; height: 180px; }
-
-.tile .label {
-    max-width: 300px;
-    margin-left: auto;
-    margin-right: auto;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-/* arrows at the screen edge when more tiles are off screen */
-.dockMore {
-    position: absolute;
-    bottom: 250px;
-    width: 56px;
-    height: 56px;
-    line-height: 48px;
-    text-align: center;
-    font-size: 52px;
-    color: var(--panel-fg);
-    background: var(--panel-bg);
-    border: 2px solid var(--panel-border);
-    border-radius: calc(28px * var(--r));
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    z-index: 2;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    pointer-events: none;
-}
-
-.dockMore.show { opacity: 0.95; }
-#dockMoreL { left: 24px; }
-#dockMoreR { right: 24px; }
-
-/* apps without an icon show their initials */
-.tile .glyph.mono {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: auto;
-    height: auto;
-    font-size: 64px;
-    font-weight: 600;
-    letter-spacing: 1px;
-}
-
-
-.tile .face {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--tile-bg);
-    border: 2px solid var(--tile-border);
-    border-radius: calc(30px * var(--r));
-    color: var(--tile-fg);
-    transition: transform 0.18s ease-out, background-color 0.18s ease-out, color 0.18s ease-out, box-shadow 0.18s ease-out;
-    will-change: transform;
-}
-
-.tile.big .face { width: 320px; height: 192px; }
-.tile.small .face { width: 132px; height: 132px; border-radius: calc(66px * var(--r)); }
-
-.tile .glyph { width: 96px; height: 96px; }
-.tile.small .glyph { width: 64px; height: 64px; }
-
-.tile .face img {
-    position: absolute;
-    max-width: 62%;
-    max-height: 70%;
-}
-
-.tile .label {
-    margin-top: 22px;
-    font-size: 28px;
-    opacity: 0.6;
-    text-shadow: var(--text-shadow);
-    transition: opacity 0.18s ease-out, transform 0.18s ease-out;
-}
-
-.tile.focused .face {
-    transform: scale(1.12);
-    background: var(--focus-bg);
-    border-color: var(--focus-bg);
-    color: var(--focus-fg);
-    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
-}
-
-.tile.focused .label {
-    opacity: 1;
-    transform: translate3d(0, 14px, 0);
-}
-
-.tile.pressed .face { transform: scale(1.04); }
-
 /* ---------------------------------------------------------- overlays */
 
 .overlay {
@@ -1479,7 +1091,7 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     opacity: 0.78;
 }
 
-/* plain blocks with margins rather than CSS Grid: the TV's Chromium 56 has no grid, so the gaps
+/* plain blocks with margins rather than CSS Grid: Chromium 56 has no grid, so the gaps
    and the card height would be lost there */
 .setGrid li {
     box-sizing: border-box;
@@ -1533,41 +1145,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 #settingsRows li.focused .value { opacity: 1; }
 #settingsRows li.focused .value:before,
 #settingsRows li.focused .value:after { opacity: 0.6; }
-
-/* ---------------------------------------------------------- TV backlight (Settings > TV backlight) */
-
-#blp .panel { width: 1500px; padding-top: 30px; padding-bottom: 22px; }
-#blp h2 { margin-bottom: 14px; }
-#blState { margin-left: 24px; font-size: 24px; font-weight: 400; color: var(--panel-dim); }
-.blcols { display: flex; }
-.blcols > ul, .blright { flex: 1; width: 0; }
-.blright { margin-left: 28px; }
-.blcols h3 { margin: 14px 0 8px 2px; font-size: 18px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: 0.78; }
-.blcols h3:first-child { margin-top: 0; }
-.blcols li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    box-sizing: border-box;
-    height: 54px;
-    margin-bottom: 8px;
-    padding: 0 22px;
-    border-radius: calc(14px * var(--r));
-    background: rgba(127, 127, 127, 0.14);
-    font-size: 23px;
-}
-.blcols li .label { flex: none; opacity: 0.75; }
-.blcols li .value { display: flex; align-items: center; margin-left: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.blcols li .value:before { content: "\2039"; margin-right: 12px; opacity: 0; }
-.blcols li .value:after { content: "\203A"; margin-left: 12px; opacity: 0; }
-.blcols li.focused { background: var(--focus-bg); color: var(--focus-fg); box-shadow: 0 0 0 3px var(--panel-bg), 0 0 0 6px var(--focus-bg); }
-.blcols li.focused .label { opacity: 0.85; }
-.blcols li.focused .value:before, .blcols li.focused .value:after { opacity: 0.6; }
-.blcols li .value.action:before, .blcols li .value.action:after { opacity: 0; }
-.blsw { width: 26px; height: 26px; margin-right: 12px; border-radius: 50%; border: 2px solid rgba(127, 127, 127, 0.7); box-sizing: border-box; }
-#blCanvas { display: block; width: 640px; height: 270px; margin: 14px auto 0; border-radius: calc(14px * var(--r)); }
-#blp #blNote { min-height: 32px; margin: 10px 0 0; }
-#blp #blHint { margin-top: 8px; }
 
 /* widget picker */
 
@@ -1698,27 +1275,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     text-overflow: ellipsis;
 }
 
-#diagList {
-    height: 400px;
-    overflow: hidden;
-    font-size: 24px;
-}
-
-#diagList li {
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 20px;
-    border-radius: calc(10px * var(--r));
-}
-
-#diagList li .id {
-    font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
-    color: var(--panel-dim);
-}
-
-#diagList li.used { color: var(--ok); }
-#diagList li.focused { background: var(--panel-hover); }
-
 .hint {
     margin: 22px 0 0;
     font-size: 22px;
@@ -1742,14 +1298,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     background: #000;
     color: #fff;
     z-index: 5;
-}
-
-#avplayer {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 1920px;
-    height: 1080px;
 }
 
 #camSnap, #camVideo {
@@ -1813,46 +1361,20 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 
 #camHint.show { opacity: 1; }
 
-/* AVPlay draws behind the page: everything above it must be see-through */
-#stage.avplay-on #bg,
-#stage.avplay-on #shade,
-#stage.avplay-on #fx,
-#stage.avplay-on #fxTint,
-#stage.avplay-on #countdown,
-#stage.avplay-on #fps,
-#stage.avplay-on #veil,
-#stage.avplay-on #pages,
-#stage.avplay-on #tabs,
-#stage.avplay-on #clock,
-#stage.avplay-on #haStatus,
-#stage.avplay-on .edge,
-#stage.avplay-on #dots,
-#stage.avplay-on #musMini,
-#stage.avplay-on #camSnap,
-#stage.avplay-on #camVideo { visibility: hidden; }
-
-#stage.avplay-on #player { background: transparent; }
-
-/* the pages carry an inline visibility (set when sliding); over the video they must hide regardless */
-#stage.avplay-on .page { visibility: hidden !important; }
-
-/* ---------------------------------------------------------- Jellyfin player */
-/* Above the pages and overlays (6), below the toast (10). AVPlay draws behind the page, so the
-   player screen is see-through while it plays. Bars and the thumb move with transforms only. */
+/* ---------------------------------------------------------- video player */
+/* Above the pages and overlays (6), below the toast (10). Bars and the thumb move with transforms only. */
 
 #vid {
     position: absolute;
     left: 0;
     top: 0;
-    width: 1920px;
-    height: 1080px;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     background: #000;
     color: #fff;
     z-index: 7;
 }
-
-#stage.avplay-on #vid { background: transparent; }
 
 #vidVideo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
 
@@ -1896,7 +1418,8 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 #vidMarks i { position: absolute; top: -2px; width: 3px; height: 12px; margin-left: -1px; background: rgba(0, 0, 0, 0.55); }
 #vidThumb {
     position: absolute;
-    left: -13px;
+    left: 0;
+    margin-left: -13px;
     top: -9px;
     width: 26px;
     height: 26px;
@@ -1981,7 +1504,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     transition: transform 0.3s ease;
 }
 #vid.osd #vidSub { transform: translate3d(0, -210px, 0); }
-#vid.picking #vidSub { visibility: hidden; }
 #vidSub span {
     display: inline-block;
     font-size: 50px;
@@ -1991,50 +1513,13 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
     text-shadow: 0 0 3px #000, 0 0 8px #000, 0 3px 4px #000;
 }
 
-/* audio and subtitle picker (details view and player) */
-#trk {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 1920px;
-    height: 1080px;
-    color: #fff;
-    z-index: 8;
-    background: linear-gradient(to left, rgba(5, 8, 14, 0.94) 0%, rgba(5, 8, 14, 0.88) 52%, rgba(5, 8, 14, 0) 76%);
-}
-#trk .tpanel { position: absolute; right: 90px; top: 150px; width: 1020px; display: flex; flex-wrap: wrap; }
-#trk .tcol { width: 490px; margin-right: 20px; }
-#trk h3 { margin: 0 0 16px 22px; font-size: 22px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
-#trk .tcol.on h3 { color: #fff; }
-#trk .tlist { position: relative; height: 558px; overflow: hidden; }
-#trk ul { margin: 0; padding: 0; list-style: none; transition: transform 0.2s ease-out; }
-#trk li {
-    position: relative;
-    height: 62px;
-    line-height: 62px;
-    padding: 0 22px 0 64px;
-    font-size: 27px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    border-radius: calc(14px * var(--r));
-    color: rgba(255, 255, 255, 0.85);
-}
-#trk li small { margin-left: 12px; font-size: 20px; opacity: 0.65; }
-#trk li.cur:before { content: "\2713"; position: absolute; left: 24px; color: #9be8ac; font-weight: 700; }
-#trk li.focused { background: rgba(255, 255, 255, 0.1); }
-#trk .tcol.on li.focused { background: #fff; color: #111; }
-#trk .tcol.on li.focused.cur:before { color: #1d8a3a; }
-#trk .tnone { margin: 0 0 0 22px; font-size: 24px; color: rgba(255, 255, 255, 0.6); }
-#trk .thint { width: 100%; margin: 26px 0 0 22px; font-size: 22px; color: rgba(255, 255, 255, 0.55); }
-
 /* ---------------------------------------------------------- Music page */
-/* Flex and margins only (no grid or gap on Tizen 4). The list is absolutely positioned rows,
+/* Flex and margins only (no grid or gap on old engines). The list is absolutely positioned rows,
    of which only those near the screen exist. The equalizer bars are transform animations. */
 
-#pageMusic { left: 9600px; }         /* 6th page, off until turned on in Settings > Screens */
+#pageMusic { left: 4320px; }         /* 5th page, off until turned on in Settings > Screens */
 
-#musArea { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#musArea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #musArea .empty { top: 760px; }
 
 /* now playing */
@@ -2225,7 +1710,6 @@ html.saver #saverCap { display: block; animation: saverIn 1.2s ease; }
 #musMini .mb i { display: block; width: 0; height: 100%; background: var(--music); }
 html.musmini #caption,
 html.musmini #saverCap { bottom: 84px; }
-html.musmini #libArea { height: 830px; }
 
 /* ---------------------------------------------------------- toast */
 
@@ -2288,7 +1772,7 @@ html.musmini #libArea { height: 830px; }
 /* Today's energy distribution, drawn like Home Assistant's card: one SVG on a card, colours
    from Home Assistant's energy palette. The dots are SVG animations, paused off the page. */
 
-#enArea { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#enArea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .encard {
     position: absolute; left: 250px; top: 132px; width: 1420px; height: 880px;   /* ends 1012: clear of the music indicator */
     background: var(--card-bg); border: 1px solid var(--card-border); border-radius: calc(36px * var(--r));
@@ -2306,7 +1790,7 @@ html.musmini #libArea { height: 830px; }
 .enempty { position: absolute; left: 0; right: 0; top: 400px; text-align: center; color: var(--fg-dim); font-size: 34px; }
 /* ---------------------------------------------------------- woodtype (theme)
    Chrome for the MIT "Woodtype" Obsidian theme by abdallahaladl: cream-paper
-   neubrutalism on a TV — heavy ink lines, hard unblurred offset shadows, squared
+   neubrutalism on a home screen — heavy ink lines, hard unblurred offset shadows, squared
    corners (the theme entry sets --r: 0) and DM Sans. Card fills stay
    translucent, so the wallpaper still reads behind them. */
 
@@ -2316,13 +1800,9 @@ html.musmini #libArea { height: 830px; }
 #stage.wt .ctl,
 #stage.wt .camtile,
 #stage.wt .empty,
-#stage.wt .lchip,
-#stage.wt .lcard .art,
-#stage.wt .tile .face,
 #stage.wt .edge,
 #stage.wt #tabs,
 #stage.wt .panel,
-#stage.wt #libDetail .btn,
 #stage.wt #toast {
     box-sizing: border-box;
     border-width: 3px;
@@ -2334,28 +1814,19 @@ html.musmini #libArea { height: 830px; }
 /* On the accent fill the design drops the border colour to the fill; the ink line stays. */
 #stage.wt .wday.focused,
 #stage.wt .camtile.focused { border-color: var(--card-border); }
-#stage.wt #libDetail .btn { background: var(--card-bg); }
-#stage.wt .lchip.on { color: var(--chip-on-fg); background: var(--chip-on-bg); border-color: var(--chip-on-bg); }
 #stage.wt #toast { border-color: var(--toast-fg); }
 
 /* Focus keeps the design's ring and swaps its soft drop shadow for a hard one.
    The dock tile scales 1.12 into a 13 px gap, so it takes the shadow without a ring. */
-#stage.wt .lcard.focused .art,
 #stage.wt .scard.focused,
 #stage.wt .ctl.focused,
 #stage.wt .wday.focused,
 #stage.wt .camtile.focused { box-shadow: 0 0 0 4px var(--focus-bg), 8px 8px 0 rgba(0, 0, 0, 0.85); }
-#stage.wt .tile.focused .face { box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85); }
-#stage.wt .lchip.focused,
-#stage.wt #libDetail .btn.focused { box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85); }
-/* The focused button is the accent fill (its own rule paints white); keep the ink text legible. */
-#stage.wt #libDetail .btn.focused { background: var(--focus-bg); color: var(--focus-fg); border-color: var(--focus-bg); }
 
 /* Focused card type is black on the accent fill; keep its small print nearer the ink. */
 #stage.wt .wday.focused .dd,
 #stage.wt .wday.focused .lo,
 #stage.wt .wday.focused .wind { opacity: 0.8; }
-
 
 /* ---------------------------------------------------------- comic book (theme)
    Cream stock, ink outlines, primary colours: the chrome of a printed comic page. The
@@ -2367,13 +1838,9 @@ html.musmini #libArea { height: 830px; }
 #stage.cb .ctl,
 #stage.cb .camtile,
 #stage.cb .empty,
-#stage.cb .lchip,
-#stage.cb .lcard .art,
-#stage.cb .tile .face,
 #stage.cb .edge,
 #stage.cb #tabs,
 #stage.cb .panel,
-#stage.cb #libDetail .btn,
 #stage.cb #toast {
     box-sizing: border-box;
     border-width: 4px;
@@ -2381,39 +1848,26 @@ html.musmini #libArea { height: 830px; }
     box-shadow: 6px 6px 0 #101014;
 }
 
-#stage.cb #libDetail .btn { background: var(--card-bg); color: var(--fg); }
-#stage.cb .lchip.on { color: var(--chip-on-fg); background: var(--chip-on-bg); border-color: #101014; }
 #stage.cb #toast { border-color: #101014; }
 
 /* Panel headings take the lettering of a title box. */
 #stage.cb .panel h2,
-#stage.cb #libDetail h1,
 #stage.cb h3 { font-family: "Haven Comic", "SamsungOne", sans-serif; font-weight: 400; letter-spacing: 2px; }
 
 /* Focus is an ink ring round a yellow fill. The dock tile scales 1.12 into a 13 px gap,
    so it takes the shadow without a ring. */
-#stage.cb .lcard.focused .art,
 #stage.cb .scard.focused,
 #stage.cb .ctl.focused,
 #stage.cb .wday.focused,
 #stage.cb .camtile.focused { box-shadow: 0 0 0 4px #101014, 8px 8px 0 #101014; }
-#stage.cb .tile.focused .face { box-shadow: 4px 4px 0 #101014; }
-#stage.cb .lchip.focused,
-#stage.cb #libDetail .btn.focused { box-shadow: 4px 4px 0 #101014; }
 
 /* The design paints the focused card's border in the accent colour; on paper the ink stays. */
 #stage.cb .wday.focused,
-#stage.cb .camtile.focused,
-#stage.cb .tile.focused .face { border-color: #101014; }
-#stage.cb #libDetail .btn.focused { background: var(--focus-bg); color: var(--focus-fg); border-color: #101014; }
+#stage.cb .camtile.focused { border-color: #101014; }
 #stage.cb .wday.focused .dd,
 #stage.cb .wday.focused .lo,
 #stage.cb .wday.focused .wind { opacity: 1; }
-#stage.cb .wday.focused .wi-sun { fill: #e23636; }   /* a yellow sun on the yellow card vanishes */
-
-/* Dock labels sit on the wallpaper, and the design fades the unfocused ones to 60%; on paper
-   they need full ink to read. */
-#stage.cb .tile .label { opacity: 1; color: var(--fg); }
+#stage.cb .wday.focused .wi-sun { fill: #e23636; }
 
 /* ------------------------------------------------------------------ Switch (Horizon OS)
    White tiles on a grey system background: hairline edges, soft shadows, cyan focus. */
@@ -2424,12 +1878,8 @@ html.musmini #libArea { height: 830px; }
 #stage.sw .ctl,
 #stage.sw .camtile,
 #stage.sw .empty,
-#stage.sw .lchip,
-#stage.sw .lcard .art,
-#stage.sw .tile .face,
 #stage.sw .edge,
 #stage.sw .panel,
-#stage.sw #libDetail .btn,
 #stage.sw #toast {
     box-sizing: border-box;
     border-width: 1px;
@@ -2444,32 +1894,21 @@ html.musmini #libArea { height: 830px; }
 
 /* Focus is the system cyan: a ring round a white card, never a filled accent. */
 /* Horizon's focus is a white gap inside a thick cyan ring, and the tile keeps its white face. */
-#stage.sw .lcard.focused .art,
 #stage.sw .scard.focused,
 #stage.sw .ctl.focused,
 #stage.sw .wday.focused,
 #stage.sw .camtile.focused { box-shadow: 0 0 0 4px #ffffff, 0 0 0 8px #0ab9e6, 0 8px 20px rgba(0, 0, 0, 0.2); }
-#stage.sw .tile.focused .face { box-shadow: 0 0 0 4px #ffffff, 0 0 0 8px #0ab9e6, 0 10px 24px rgba(0, 0, 0, 0.28); }
-#stage.sw .blcols li.focused,
 #stage.sw #settingsRows li.focused { box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #0ab9e6, 0 6px 16px rgba(0, 0, 0, 0.18); }
-#stage.sw .lchip.focused,
-#stage.sw #libDetail .btn.focused { box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #0ab9e6, 0 6px 16px rgba(0, 0, 0, 0.18); }
 
 /* The design paints a focused card's border in the accent colour; Horizon keeps the hairline. */
 #stage.sw .wday.focused,
-#stage.sw .camtile.focused,
-#stage.sw .tile.focused .face { border-color: #dcdcdc; }
-#stage.sw #libDetail .btn { background: var(--card-bg); color: var(--fg); }
-#stage.sw #libDetail .btn.focused { background: var(--panel-soft); color: var(--panel-fg); border-color: #dcdcdc; }
+#stage.sw .camtile.focused { border-color: #dcdcdc; }
 #stage.sw .wday.focused .dd,
 #stage.sw .wday.focused .lo,
 #stage.sw .wday.focused .wind { opacity: 1; }
 #stage.sw .wday.focused .wi-sun { fill: #e6a700; }
 #stage.sw .wday.focused .wi-ray { stroke: #e6a700; }
-#stage.sw .wday.focused .wi-cloud { fill: #cfcfcf; }   /* a white cloud on the white card vanishes */
-
-/* Dock labels sit on the wallpaper and the design fades them to 60%; Horizon keeps them full. */
-#stage.sw .tile .label { opacity: 1; color: var(--fg); }
+#stage.sw .wday.focused .wi-cloud { fill: #cfcfcf; }
 
 /* ------------------------------------------------------------------ Geocities 98
    Midnight starfield navy, neon magenta frames, cyan glow. Square corners, hard 3 px
@@ -2481,13 +1920,9 @@ html.musmini #libArea { height: 830px; }
 #stage.gc .ctl,
 #stage.gc .camtile,
 #stage.gc .empty,
-#stage.gc .lchip,
-#stage.gc .lcard .art,
-#stage.gc .tile .face,
 #stage.gc .edge,
 #stage.gc #tabs,
 #stage.gc .panel,
-#stage.gc #libDetail .btn,
 #stage.gc #toast {
     box-sizing: border-box;
     border-width: 3px;
@@ -2503,32 +1938,20 @@ html.musmini #libArea { height: 830px; }
 
 /* Blocky 1998 headings in yellow, with a neon bloom. */
 #stage.gc .panel h2,
-#stage.gc #libDetail h1,
 #stage.gc h3 { color: #ffff33; letter-spacing: 1px; text-shadow: 0 0 12px rgba(255, 255, 0, 0.75); }
 
 /* Focus burns yellow, ringed and glowing. */
-#stage.gc .lcard.focused .art,
 #stage.gc .scard.focused,
 #stage.gc .ctl.focused,
 #stage.gc .wday.focused,
 #stage.gc .camtile.focused { box-shadow: 0 0 0 3px #ffff00, 0 0 26px rgba(255, 255, 0, 0.65); }
-#stage.gc .tile.focused .face { box-shadow: 0 0 0 3px #ffff00, 0 0 16px rgba(255, 255, 0, 0.35); }
-#stage.gc .lchip.focused,
-#stage.gc #libDetail .btn.focused { box-shadow: 0 0 0 3px #ffff00, 0 0 18px rgba(255, 255, 0, 0.55); }
 
 #stage.gc .wday.focused,
-#stage.gc .camtile.focused,
-#stage.gc .tile.focused .face { border-color: #ffff00; }
-#stage.gc #libDetail .btn { background: var(--card-bg); color: var(--fg); }
-#stage.gc #libDetail .btn.focused { background: var(--focus-bg); color: var(--focus-fg); border-color: #ffff00; }
-#stage.gc .lchip.on { border-color: #ffff00; }
+#stage.gc .camtile.focused { border-color: #ffff00; }
 #stage.gc .wday.focused .dd,
 #stage.gc .wday.focused .lo,
 #stage.gc .wday.focused .wind { opacity: 1; }
 #stage.gc .wday.focused .wi-cloud { fill: #ffffff; }
-
-/* Dock labels sit on the wallpaper; the neon face needs them at full strength. */
-#stage.gc .tile .label { opacity: 1; color: #ffff33; }
 
 /* Switch: the console's selected item is cyan on white, and its white details need to stay
    white on the cyan card rather than fading into it */
@@ -2546,7 +1969,7 @@ html.musmini #libArea { height: 830px; }
 /* A gallery of Home Assistant's media folder: the folder and the slideshow chips at the top,
    tiles below (only the rows near the screen exist), moved with a transform. */
 
-#medArea { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#medArea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #medHead {
     position: absolute;
     left: 110px;
@@ -2636,7 +2059,7 @@ html.musmini #libArea { height: 830px; }
 
 /* full screen: two pictures crossfade; Home Assistant's copies are already the right way up,
    an original is turned by Haven (transform set in medFit) */
-#medView { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #fff; z-index: 7; }
+#medView { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; z-index: 7; }
 .mvimg { position: absolute; left: 50%; top: 50%; opacity: 0; transition: opacity 0.8s ease; }
 .mvimg.on { opacity: 1; }
 #medSpin { display: none; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
@@ -2668,3 +2091,205 @@ html.musmini #libArea { height: 830px; }
 #medName { font-size: 30px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #medMeta { margin-top: 6px; font-size: 22px; color: rgba(255, 255, 255, 0.78); }
 #medHint { margin-top: 14px; font-size: 19px; color: rgba(255, 255, 255, 0.6); }
+
+/* ------------------------------------------------------------------ touch screens (design.js, "touch")
+   The close button is Back: it closes whatever is open. */
+#fridgeBack {
+    position: absolute; right: 36px; top: 36px; z-index: 900;
+    width: 96px; height: 96px; border-radius: 50%;
+    background: rgba(20, 26, 40, 0.82); color: #fff; border: 3px solid rgba(255, 255, 255, 0.35);
+    font: 64px/90px var(--font, sans-serif); text-align: center;
+}
+#fridgeBack[hidden] { display: none; }
+body.haven-touch #stage { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+body.haven-touch .tab { cursor: pointer; }
+
+/* ==========================================================================================
+   Portrait layout for the fridge: the stage is 1080 px wide and 1350-2400 px tall (1560 in the
+   fridge's browser with its bars, 1920 in full screen; see fit() in shell/boot.js). These rules
+   come last and move what the landscape rules above placed: a header with the clock at the top,
+   the page tabs in a bar at the bottom, and every page between them.
+   ========================================================================================== */
+
+#stage { --head: 200px; --foot: 170px; --side: 56px; }
+
+/* header: the clock, large, top left */
+#clock { top: 44px; left: var(--side); right: auto; text-align: left; }
+#time { font-size: 88px; letter-spacing: -1px; }
+#date { margin-top: 8px; font-size: 28px; }
+#haStatus { top: 60px; left: auto; right: var(--side); max-width: 520px; text-align: right; }
+#notes { top: 36px; right: 36px; width: 560px; }
+#toast { top: 210px; max-width: 920px; }
+
+/* the page tabs: a bar along the bottom, one even slot each, the gear first */
+#tabs {
+    top: auto;
+    bottom: 34px;
+    left: 28px;
+    right: 28px;
+    transform: none;
+    padding: 8px;
+    border-radius: calc(44px * var(--r));
+}
+#tabs .tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 22px 0;
+    font-size: 22px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: calc(34px * var(--r));
+}
+#tabs .tab.gear { flex: 0 0 92px; justify-content: center; padding: 0; }
+#tabs .tab.gear .glyph { width: 36px; height: 36px; }
+
+/* the tabs show where you are, and swiping replaces the side arrows */
+#dots, .edge { display: none; }
+
+/* wallpaper name and the small music player sit just above the tab bar */
+#caption, #saverCap { left: var(--side); bottom: calc(var(--foot) + 8px); max-width: 640px; }
+html.saver #saverCap { bottom: 48px; }
+#musMini { left: var(--side); bottom: calc(var(--foot) + 4px); max-width: 520px; }
+
+/* ---- Home: sensor cards, three to a row, as many rows as the height allows */
+#senBox {
+    left: calc(var(--side) - 40px);
+    top: calc(var(--head) - 20px);
+    width: calc(100% - 2 * var(--side) + 80px);
+    height: calc(100% - var(--head) - var(--foot) - 40px);
+}
+#sensors { width: calc(100% - 80px + 18px); }
+.scard { width: calc((100% - 3 * 18px) / 3); height: 150px; padding: 20px 24px; }
+.scard .val { font-size: 54px; }
+.scard .name { font-size: 23px; }
+
+/* ---- Controls: tiles on a three-column grid; small rooms share a line */
+#ctlArea { left: calc(var(--side) - 40px); right: calc(var(--side) - 40px); top: calc(var(--head) - 16px); bottom: calc(var(--foot) + 10px); }
+#ctlTrack { padding: 16px 22px 16px 40px; }
+.room { margin: 0 0 18px; }
+.room .ts { max-width: 984px; }
+.ctl { width: 310px; height: 176px; }
+.ctl .nm { font-size: 26px; }
+
+/* ---- Cameras */
+#camArea { left: var(--side); right: var(--side); top: var(--head); bottom: calc(var(--foot) + 20px); }
+
+/* ---- Weather, style A: the large card on top, the week as seven columns below */
+.whero { left: var(--side); top: var(--head); width: calc(100% - 2 * var(--side)); height: 420px; padding: 36px 44px; }
+.whero .wbig { position: absolute; left: 44px; top: 70px; margin: 0; }
+.whero .wcond, .whero .wsub { position: absolute; left: 44px; }
+.whero .wcond { top: 280px; margin: 0; }
+.whero .wsub { top: 330px; margin: 0; }
+.whero .wrows { position: absolute; right: 44px; top: 70px; width: 340px; margin: 0; }
+.whero .wrow { font-size: 24px; }
+.wbig .wi { width: 150px; height: 150px; }
+.wtemp { font-size: 140px; }
+.wweek { left: var(--side); top: calc(var(--head) + 440px); width: calc(100% - 2 * var(--side)); height: calc(100% - var(--head) - 440px - var(--foot) - 30px); }
+.wcol { margin-left: 10px; padding: 24px 0 20px; }
+.wcol .dn { font-size: 24px; }
+.wcol .wi { width: 76px; height: 76px; margin: 16px 0 6px; }
+.wcol .hi { font-size: 30px; }
+.wcol .lo { font-size: 25px; }
+.wcol .range { flex: 1; height: auto; min-height: 60px; }
+
+/* ---- Weather, style B: now, the next 24 hours and the week, stacked */
+.wnow { left: var(--side); top: var(--head); width: calc(100% - 2 * var(--side)); height: 330px; padding: 24px 40px; flex-wrap: wrap; align-content: center; }
+.wnowRows { margin: 16px 0 0; width: 100%; }
+.wnowRows .wrow { width: calc(50% - 20px); margin: 0 20px 0 0; }
+.whrs { left: var(--side); top: calc(var(--head) + 350px); width: calc(100% - 2 * var(--side)); height: 310px; padding: 22px 30px; }
+.whours { left: 30px; }
+.wstrip { left: var(--side); top: calc(var(--head) + 680px); width: calc(100% - 2 * var(--side)); height: 230px; }
+.wcard { margin-left: 10px; }
+.wcard .dn { font-size: 22px; }
+.wcard .wi { width: 60px; height: 60px; }
+.wcard .t { font-size: 24px; }
+.wsrc { left: auto; right: var(--side); top: 150px; bottom: auto; }
+
+/* Touch has no focus to show: the remote's highlight ring stays off the pages and the tab bar.
+   (Weather keeps its chosen day highlighted; panels keep their highlighted row.) */
+#stage[class] .scard.focused, #stage[class] .ctl.focused, #stage[class] .camtile.focused { transform: none; box-shadow: none; }
+#stage[class] .ctl.focused, #stage[class] .scard.focused, #stage[class] .camtile.focused { border-color: var(--card-border); }
+#stage[class] .ctl.on.focused { border-color: var(--chip-on-bg); }
+.camtile .play { display: flex; }
+#tabs.nav { border-color: var(--card-border); }
+
+/* ---- Energy: the diagram at the card's width (900 x 582, see renderEnergy), the note below */
+.encard { left: var(--side); top: var(--head); width: calc(100% - 2 * var(--side)); height: 760px; }
+#enSvg { left: 34px; top: 56px; }
+.ennote { bottom: 40px; font-size: 22px; }
+.enempty { top: 320px; }
+
+/* ---- scrolling under the finger (Home's cards, Controls, panels) */
+#senBox, #ctlArea, #settingsRows, .picklist, #diagStatus {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+#senBox::-webkit-scrollbar, #ctlArea::-webkit-scrollbar, #settingsRows::-webkit-scrollbar,
+.picklist::-webkit-scrollbar, #diagStatus::-webkit-scrollbar { display: none; }
+#sensors, #ctlTrack { transition: none; transform: none; }
+#ctlTrack { position: relative; }
+
+/* ---- panels: full width under the close button, as tall as the screen allows; the list scrolls */
+.overlay { align-items: flex-start; padding: 160px 36px calc(var(--foot) - 40px); box-sizing: border-box; }
+.panel, .panel.wide, #settings .panel {
+    width: 100%;
+    max-height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: 36px 40px 24px;
+}
+.panel h2 { flex: none; font-size: 42px; }
+.panel .hint { flex: none; }
+#settingsRows { column-count: 1; flex: 1 1 auto; min-height: 0; margin: 0 -12px; padding: 6px 12px; }
+.setGrid li { height: 76px; }
+.setGrid li + li { margin-top: 10px; }
+#settingsRows li .label { font-size: 18px; }
+#settingsRows li .value { font-size: 28px; line-height: 36px; }
+.setSec { margin-bottom: 18px; }
+.picklist { height: auto; flex: 1 1 auto; min-height: 0; }
+.picklist li { min-height: 64px; }
+#diagStatus { flex: 1 1 auto; min-height: 0; }
+#camHint { top: auto; bottom: 60px; right: 0; left: 0; text-align: center; }
+#diagStatus .v { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- Music: the player card on top, the folder line, then the songs to the bottom */
+#musNow { left: var(--side); top: var(--head); width: calc(100% - 2 * var(--side)); height: 330px; padding: 24px; align-items: flex-start; }
+#musArt { width: 200px; height: 200px; }
+#musArt .glyph { width: 90px; height: 90px; }
+.minfo { margin: 0 4px 0 30px; }
+.mtitle { font-size: 40px; }
+.msub { font-size: 23px; }
+.mctl { position: absolute; left: 24px; right: 24px; bottom: 18px; height: 80px; margin: 0; }
+.mbtn.round { width: 72px; height: 72px; border-radius: calc(36px * var(--r)); }
+.mbtn.round.big { width: 84px; height: 84px; border-radius: calc(42px * var(--r)); }
+.mbtn.chip { height: 60px; padding: 0 26px; font-size: 22px; border-radius: calc(30px * var(--r)); }
+#musHead { left: var(--side); right: var(--side); top: calc(var(--head) + 350px); height: 64px; }
+#musList { left: calc(var(--side) - 40px); width: calc(100% - 2 * var(--side) + 80px); top: calc(var(--head) + 430px); height: calc(100% - var(--head) - 430px - var(--foot) - 20px); }
+.mrow { height: 74px; font-size: 27px; }
+.mrow .a { width: 260px; margin-left: 20px; font-size: 22px; }
+.mrow .n { width: 40px; margin-right: 20px; }
+
+/* ---- Media: the folder line and its chips on two lines, then the grid, three tiles to a row */
+#medHead { left: var(--side); right: var(--side); top: var(--head); height: auto; flex-wrap: wrap; }
+#medHead h3 { flex: 1 0 100%; margin-bottom: 14px; }
+#medHead .mact { flex-wrap: wrap; }
+#medHead .mact .mbtn { margin: 0 12px 10px 0; }
+#medGrid { left: calc(var(--side) - 24px); width: calc(100% - 2 * var(--side) + 48px); top: calc(var(--head) + 140px); height: calc(100% - var(--head) - 140px - var(--foot) - 16px); }
+#medTrack { width: 972px; }
+.mtile { width: 300px; }
+.mthumb { width: 300px; height: 225px; }
+
+/* ---- video player and photo viewer */
+#vidOsd .vbar, #vidOsd .vtimes, #vidOsd .vrow { left: var(--side); width: calc(100% - 2 * var(--side)); }
+#vidOsd .vbar { bottom: 200px; }
+#vidOsd .vtimes { bottom: 140px; }
+#vidOsd .vrow { bottom: 70px; flex-wrap: wrap; }
+#vidMsg { top: 45%; }
+.mcthumb { width: 860px; height: 484px; margin-top: 380px; }
+#medInfo { padding-left: var(--side); padding-right: var(--side); }
+#stage[class] .mtile.focused .mthumb { transform: none; box-shadow: none; }
